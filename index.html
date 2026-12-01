@@ -44,6 +44,7 @@ h1{font-size:18px;margin:0;font-weight:700}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 12px;cursor:pointer;font-weight:600}
 .btn.p{background:var(--p);border-color:var(--p);color:#fff}
 .btn.d{color:var(--bad)}
+.btn.d.p{background:var(--bad);border-color:var(--bad);color:#fff}
 .btn.sm{padding:6px 9px;font-size:13px;border-radius:8px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .icon{border:0;background:transparent;font-size:20px;padding:6px 10px;cursor:pointer;color:var(--ink)}
@@ -157,7 +158,7 @@ nav.tabs button.on{color:var(--p)}
       <h1>Agenda de Consultas</h1>
       <div class="sub" id="sub">Carregando…</div>
     </div>
-    <div class="row" style="gap:6px"><button class="btn sm" id="btnTema" title="Modo claro/noturno" aria-label="Alternar modo noturno"></button><button class="btn sm" id="btnBuscar" title="Buscar paciente">🔎 Buscar</button></div>
+    <div class="row" style="gap:6px"><button class="btn sm" id="btnTema" title="Modo claro/noturno" aria-label="Alternar modo noturno"></button><button class="btn sm" id="btnBuscar" title="Buscar paciente" aria-label="Buscar paciente">🔎</button><button class="btn sm d" id="btnSair" title="Sair da conta">Sair</button></div>
   </header>
   <div id="banner"></div>
   <div class="seg" id="profSeg">
@@ -1150,6 +1151,7 @@ document.querySelectorAll('#profSeg button').forEach(b=>b.onclick=()=>{ S.prof=b
 function pintarTema(){ const e=document.documentElement.dataset.tema==='escuro'; const b=$('#btnTema'); b.textContent=e?'☀️':'🌙'; b.title=e?'Modo claro':'Modo noturno'; }
 $('#btnTema').onclick=()=>{ const n=document.documentElement.dataset.tema==='escuro'?'claro':'escuro'; document.documentElement.dataset.tema=n; try{localStorage.setItem('agenda-tema',n)}catch(e){} pintarTema(); };
 pintarTema();
+$('#btnSair').onclick=()=>{ const b=$('#btnSair'); if(b.dataset.ok!=='1'){ b.dataset.ok='1'; b.textContent='Sair?'; b.classList.add('p'); setTimeout(()=>{ b.dataset.ok=''; b.textContent='Sair'; b.classList.remove('p'); },3000); return; } b.dataset.ok=''; b.textContent='Sair'; b.classList.remove('p'); fecharSheet(); if(window.sairFirebase) window.sairFirebase(); };
 $('#btnBuscar').onclick=()=>{ S.tab='buscar'; fecharSheet(); render(); window.scrollTo({top:0}); setTimeout(()=>{ const q=$('#q'); q&&q.focus(); },50); };
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{ S.tab=b.dataset.t; fecharSheet(); render(); window.scrollTo({top:0}); });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.matches('[data-draft$="n"]')){ const k=e.target.dataset.draft.slice(0,-1); const b=sheet.querySelector(`[data-act="add"][data-d="${k.slice(0,10)}"][data-t="${k.slice(10)}"]`); b&&b.click(); } if(e.key==='Escape') fecharSheet(); });
