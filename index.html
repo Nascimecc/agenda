@@ -343,6 +343,10 @@ const Store = {
     if(DB){ const {id,...b}=a; try{ await DB.collection('agendamentos').doc(id).set(b);}catch(e){erroDb(e)} } else lsSave(); },
   async delAg(id){ S.ag=S.ag.filter(x=>x.id!==id); render();
     if(DB){ try{ await DB.collection('agendamentos').doc(id).delete();}catch(e){erroDb(e)} } else lsSave(); },
+  async addAssunto(x){ const id=uid(); const doc={...x,criadoEm:Date.now(),ordem:Date.now()}; S.assuntos=[...(S.assuntos||[]),{id,...doc}]; render(); try{ await DB.collection('assuntos').doc(id).set(doc);}catch(e){erroDb(e)} },
+  async updAssunto(id,patch){ const a=(S.assuntos||[]).find(x=>x.id===id); if(a) Object.assign(a,patch); render(); try{ await DB.collection('assuntos').doc(id).update(patch);}catch(e){erroDb(e)} },
+  async delAssunto(id){ S.assuntos=(S.assuntos||[]).filter(x=>x.id!==id); render(); try{ await DB.collection('assuntos').doc(id).delete();}catch(e){erroDb(e)} },
+  async restoreAssunto(a){ const {id,...doc}=a; S.assuntos=[...(S.assuntos||[]),a]; render(); try{ await DB.collection('assuntos').doc(id).set(doc);}catch(e){erroDb(e)} },
   async addMsg(m){ const id=uid(); const doc={...m,criadoEm:Date.now(),autorId:meuPid(),autorNome:S.cfg.acsNome||(S.user&&S.user.displayName)||''};
     S.mural=[...(S.mural||[]),{id,...doc}]; render();
     try{ await DB.collection('mural').doc(id).set(doc); }catch(e){ erroDb(e); } },
@@ -425,6 +429,9 @@ function conectar(db, usuario){
     }
   }
   UNSUBS.push(db.collection('ocupacao').onSnapshot(snap=>{ S.ocup=snap.docs.map(d=>({id:d.id,...d.data()})); render(); }, ()=>{}));
+  UNSUBS.push(db.collection('assuntos').onSnapshot(snap=>{ S.assuntos=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.ordem||a.criadoEm||0)-(b.ordem||b.criadoEm||0));
+    if(!snap.metadata.fromCache && !S.assuntos.length && ADMIN_EMAILS.includes((usuario.email||'').toLowerCase()) && !S._seedAssuntos){ S._seedAssuntos=true; semearAssuntos(); }
+    render(); }, ()=>{}));
   UNSUBS.push(db.collection('mural').where('criadoEm','>=',Date.now()-120*864e5).onSnapshot(snap=>{ S.mural=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.criadoEm-b.criadoEm); render(); }, ()=>{}));
   UNSUBS.push(db.doc('config/equipe').onSnapshot(snap=>{ if(snap.exists){ const c=snap.data(); S.cfg.vagas=JSON.parse(JSON.stringify(c.vagas||DEFAULT_VAGAS)); S.cfg.feriadosOff=c.feriadosOff?[...c.feriadosOff]:null; S.cfg.nAcs=c.nAcs||4; } if(!snap.metadata.fromCache) pronto('cfg'); render(); }, fail));
   UNSUBS.push(db.doc('perfil').onSnapshot(snap=>{ const c=snap.exists?snap.data():{};
@@ -680,6 +687,9 @@ function rLembretesPac(topo){
 }
 const EQUIPE=['Gabriel','Itatiana','Gilberto','Michel'];
 const OUTROS_ACS=[['itatiana','Itatiana'],['gilberto','Gilberto'],['michel','Michel']];
+const FEMININO=new Set(['itatiana']);
+const doDa=pid=>FEMININO.has(pid)?'da':'do';
+const deleDela=pid=>FEMININO.has(pid)?'dela':'dele';
 let anotarPara='';
 const nomeAcs=pid=>(OUTROS_ACS.find(x=>x[0]===pid)||[0,pid])[1];
 function anotadosPorMim(){ return Object.values(S.anotMeus||{}).flat(); }
@@ -690,7 +700,7 @@ async function desfazerAnotado(pid,id){
     if(a){ const ck=a.prof+'|'+a.data+'|'+a.turno, oc=(S.ocup||[]).find(o=>o.id===pid), n=(oc&&oc.counts&&oc.counts[ck])||0;
       await DB.collection('ocupacao').doc(pid).merge({counts:{[ck]:Math.max(0,n-1)}}); if(oc) oc.counts={...oc.counts,[ck]:Math.max(0,n-1)}; }
     if(S.anotMeus&&S.anotMeus[pid]) S.anotMeus[pid]=S.anotMeus[pid].filter(x=>x.id!==id);
-    render(); toast('↩️ Removido da agenda do '+nomeAcs(pid)+'.');
+    render(); toast('↩️ Removido da agenda '+doDa(pid)+' '+nomeAcs(pid)+'.');
   }catch(e){ erroDb(e); }
 }
 function muralNaoLidas(){ return (S.mural||[]).filter(m=>m.criadoEm>(S.muralLido||0) && m.autorId!==meuPid()); }
@@ -698,11 +708,41 @@ function quando(ts){ const d=new Date(ts), h=new Date(), hm=pad(d.getHours())+':
   const dd=iso(d); if(dd===iso(h)) return 'hoje '+hm; if(dd===iso(addDays(h,-1))) return 'ontem '+hm; return pad(d.getDate())+'/'+pad(d.getMonth()+1)+' '+hm; }
 let muralPara='', muralTexto='', muralOcultar=false, muralLidoT=null;
 function marcarMuralLido(){ const ult=Math.max(0,...(S.mural||[]).map(m=>m.criadoEm)); if(ult>(S.muralLido||0)){ S.muralLido=ult; const b4=$('#badge4'); if(b4) b4.classList.add('hidden'); clearTimeout(muralLidoT); muralLidoT=setTimeout(()=>{ DB&&DB.doc('perfil').merge({muralLido:ult}).catch(()=>{}); },800); } }
+async function semearAssuntos(){
+  const base=['Pedido de exame de sangue dura 1 mês','Receita controlada dura 1 mês','Receita comum dura 6 meses'];
+  let o=Date.now();
+  for(const t of base){ const id=uid(); try{ await DB.collection('assuntos').doc(id).set({texto:t,criadoEm:o,ordem:o++}); }catch(e){} }
+}
+function somarPrazo(dataIso,n,u){ const d=parse(dataIso); if(u==='dias') return addDays(d,n); const x=new Date(d); x.setMonth(x.getMonth()+n); if(x.getDate()!==d.getDate()) x.setDate(0); return x; }
+const textoAssunto=a=>[a.texto+(a.prazoN?' dura '+fmtPrazo(a.prazoN,a.prazoU):''), a.obs].filter(Boolean).join('\n');
+const fmtPrazo=(n,u)=>n?`${n} ${u==='dias'?(n==1?'dia':'dias'):(n==1?'mês':'meses')}`:'';
+let muralSub='recados';
+function rAssuntos(topo){
+  const L=S.assuntos||[], adm=isAdmin();
+  let h=topo+`<div class="card"><h3>⭐ Assuntos importantes</h3><div class="mini">Anotações para consultar quando precisar.${adm?'':' Só o Gabriel edita.'}</div></div>`;
+  h+= L.length ? `<div class="card"><div class="list">${L.map(a=>`<div class="item" style="align-items:flex-start"><div class="t"><span style="white-space:pre-wrap;word-break:break-word;display:block;font-size:14.5px">⭐ ${esc(textoAssunto(a))}</span></div>${adm?`<button class="btn sm" data-act="as-editar" data-id="${a.id}">✎</button>`:''}</div>`).join('')}</div></div>`
+    : `<div class="card"><div class="empty">Nenhum assunto anotado.</div></div>`;
+  if(adm) h+=`<div class="card"><h3>Nova anotação</h3><textarea class="in" id="asTexto" rows="2" style="resize:vertical"></textarea>
+    <button class="btn p" style="width:100%;margin-top:8px" data-act="as-salvar">Adicionar</button></div>`;
+  view.innerHTML=h;
+}
+function abrirEditarAssunto(id){
+  const a=(S.assuntos||[]).find(x=>x.id===id); if(!a) return; S.sheetDia=null;
+  sheet.innerHTML=`<div class="grab"></div><div class="row between"><h2>Editar anotação</h2><button class="icon" data-act="fechar">✕</button></div>
+  <textarea class="in" id="aeTexto" rows="4" style="margin-top:10px;resize:vertical">${esc(textoAssunto(a))}</textarea>
+  <div class="row" style="margin-top:12px;gap:8px"><button class="btn p" data-act="ae-salvar" data-id="${id}" style="flex:1">Salvar</button><button class="btn d" data-act="as-del" data-id="${id}">Excluir</button></div>`;
+  sheet.classList.add('on'); scrim.classList.add('on');
+}
 function rMural(){
+  const topo=`<div class="seg" style="margin-top:10px"><button data-act="mu-sub" data-v="recados" class="${muralSub==='recados'?'on':''}">💬 Recados</button><button data-act="mu-sub" data-v="assuntos" class="${muralSub==='assuntos'?'on':''}">⭐ Assuntos importantes</button></div>`;
+  if(muralSub==='assuntos') return rAssuntos(topo);
+  return rRecados(topo);
+}
+function rRecados(topo){
   const eu=S.cfg.acsNome||'';
   let L=(S.mural||[]); if(muralOcultar) L=L.filter(m=>!m.resolvido);
   const lidoAntes=S.muralLido||0;
-  let h=`<div class="card"><div class="row between"><h3 style="margin:0">💬 Mural da equipe</h3><button class="btn sm" data-act="mu-ocultar">${muralOcultar?'Mostrar resolvidos':'Ocultar resolvidos'}</button></div><div class="mini" style="margin-top:4px">Todos da equipe veem. Use para combinar marcações, avisos e pedidos.</div></div>`;
+  let h=topo+`<div class="card"><div class="row between"><h3 style="margin:0">💬 Mural da equipe</h3><button class="btn sm" data-act="mu-ocultar">${muralOcultar?'Mostrar resolvidos':'Ocultar resolvidos'}</button></div><div class="mini" style="margin-top:4px">Todos da equipe veem. Use para combinar marcações, avisos e pedidos.</div></div>`;
   h+= L.length ? `<div class="chat">${L.map(m=>{
       const meu=m.autorId===meuPid(), praMim=m.para&&eu&&m.para.toLowerCase()===eu.toLowerCase(), novo=m.criadoEm>lidoAntes&&!meu;
       return `<div class="msg ${meu?'eu':''} ${m.resolvido?'feito':''} ${praMim?'pramim':''}">
@@ -795,10 +835,10 @@ function abrirDia(s,refresh){
       const k=s+t;
       if(isAdmin()) h+=`<div class="chips" style="flex-wrap:wrap;margin-top:6px"><span class="mini" style="align-self:center">Agenda de:</span>${[['','Eu'],...OUTROS_ACS].map(([p,n])=>`<button class="chip ${anotarPara===p?'on':''}" data-act="anotar-para" data-v="${p}" style="padding:5px 10px">${n}</button>`).join('')}</div>`;
       const meusAqui=anotadosPorMim().filter(a=>a.prof===P&&a.data===s&&a.turno===t);
-      if(meusAqui.length) h+=`<div class="mini" style="margin-top:8px">📤 Anotados por você para outros:</div>${meusAqui.map(a=>`<div class="item" style="margin-top:4px"><div class="t"><b>${esc(a.nome)}</b><small>agenda do ${nomeAcs(a.pid)}${a.anotadoVisto?' · já viu':''}${a.obs?' · '+esc(a.obs):''}</small></div><button class="btn sm d" data-act="desf-anot" data-pid="${a.pid}" data-id="${a.id}">Desfazer</button></div>`).join('')}`;
+      if(meusAqui.length) h+=`<div class="mini" style="margin-top:8px">📤 Anotados por você para outros:</div>${meusAqui.map(a=>`<div class="item" style="margin-top:4px"><div class="t"><b>${esc(a.nome)}</b><small>agenda ${doDa(a.pid)} ${nomeAcs(a.pid)}${a.anotadoVisto?' · já viu':''}${a.obs?' · '+esc(a.obs):''}</small></div><button class="btn sm d" data-act="desf-anot" data-pid="${a.pid}" data-id="${a.id}">Desfazer</button></div>`).join('')}`;
       const pOutro=anotarPara?OUTROS_ACS.find(x=>x[0]===anotarPara):null;
       const nOutro=pOutro?((S.ocup||[]).find(o=>o.id===pOutro[0])||{counts:{}}).counts[P+'|'+s+'|'+t]||0:0;
-      if(pOutro) h+=`<div class="mini" style="margin-top:4px">Vai para a agenda do <b>${pOutro[1]}</b> (${nOutro}/${cap} vagas dele)${nOutro>=cap?' — entra como <b>extra</b>':''}.</div>`;
+      if(pOutro) h+=`<div class="mini" style="margin-top:4px">Vai para a agenda ${doDa(pOutro[0])} <b>${pOutro[1]}</b> (${nOutro}/${cap} vagas ${deleDela(pOutro[0])})${nOutro>=cap?' — entra como <b>extra</b>':''}.</div>`;
       h+=`<div class="addrow"><input class="in" placeholder="Nome do paciente" data-draft="${k}n" value="${esc(rascunho[k+'n']||'')}"><button class="btn p" data-act="add" data-d="${s}" data-t="${t}">${e.n>=cap?'+ Extra':'+'}</button></div>
       <textarea class="in" rows="2" style="margin-top:6px;padding:8px;resize:vertical" placeholder="📝 Nota: motivo do agendamento (opcional)" data-draft="${k}o">${esc(rascunho[k+'o']||'')}</textarea>
       ${e.n>=cap?'<div class="mini" style="margin-top:4px">Suas vagas estão cheias — vai entrar como <b>extra (urgência)</b>.</div>':e.lot?'<div class="mini" style="margin-top:4px">📌 Agenda da equipe lotada. Pode lançar normalmente os pacientes que já estavam nas suas vagas.</div>':''}`;
@@ -942,7 +982,7 @@ document.addEventListener('click',async ev=>{
           await DB.outro(pid,'agendamentos').doc(id).set({prof:S.prof,data:d.d,turno:d.t,nome,obs,extra:nAtual>=vagas(S.prof,d.d,d.t),criadoEm:Date.now(),anotadoPor:S.cfg.acsNome||'Gabriel',anotadoPorAdmin:true,anotadoVisto:false});
           await DB.collection('ocupacao').doc(pid).merge({counts:{[ck]:nAtual+1}});
           if(oc){ oc.counts={...(oc.counts||{}),[ck]:nAtual+1}; } else { S.ocup=[...(S.ocup||[]),{id:pid,nome:pn,counts:{[ck]:1}}]; }
-          render(); toast(`✓ ${esc(nome)} anotado(a) na agenda do <b>${pn}</b> — ${fmtCurto(d.d)} ${TURNOS[d.t].toLowerCase()} ${botaoDesfazer(()=>desfazerAnotado(pid,id))}`,9000);
+          render(); toast(`✓ ${esc(nome)} anotado(a) na agenda ${doDa(pid)} <b>${pn}</b> — ${fmtCurto(d.d)} ${TURNOS[d.t].toLowerCase()} ${botaoDesfazer(()=>desfazerAnotado(pid,id))}`,9000);
         }catch(err){ erroDb(err); }
         break;
       }
@@ -965,6 +1005,11 @@ document.addEventListener('click',async ev=>{
     case 'ir-remarcar': S.tab='remarcar'; render(); window.scrollTo({top:0}); break;
     case 'bl-visto': S.vistoBl=Date.now(); render(); DB&&DB.doc('perfil').merge({vistoBl:S.vistoBl}).catch(()=>{}); break;
     case 'ir-mural': S.tab='mural'; render(); window.scrollTo({top:document.body.scrollHeight}); break;
+    case 'mu-sub': muralSub=d.v; rMural(); break;
+    case 'as-salvar': { const t=$('#asTexto').value.trim(); if(!t){ $('#asTexto').focus(); return; } await Store.addAssunto({texto:t}); toast('⭐ Anotação adicionada.'); break; }
+    case 'as-editar': abrirEditarAssunto(d.id); break;
+    case 'ae-salvar': { const t=$('#aeTexto').value.trim(); if(!t) return; await Store.updAssunto(d.id,{texto:t,prazoN:null,prazoU:null,obs:''}); fecharSheet(); toast('✓ Anotação atualizada.'); break; }
+    case 'as-del': { const a=(S.assuntos||[]).find(x=>x.id===d.id); if(!a) return; const c={...a}; await Store.delAssunto(d.id); fecharSheet(); toast(`Assunto excluído. ${botaoDesfazer(()=>Store.restoreAssunto(c))}`,8000); break; }
     case 'mu-para': muralPara=d.v; rMural(); break;
     case 'mu-ocultar': muralOcultar=!muralOcultar; rMural(); break;
     case 'mu-enviar': { const tx=$('#muTexto').value.trim(); if(!tx){ $('#muTexto').focus(); return; } await Store.addMsg({texto:tx,para:muralPara||'',resolvido:false}); muralTexto=''; muralPara=''; rMural(); window.scrollTo({top:document.body.scrollHeight}); toast('💬 Recado enviado para a equipe.'); break; }
