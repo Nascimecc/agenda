@@ -24,7 +24,7 @@ body[data-prof="elaine"]{ --p:#9333ea; --pbg:#f3e8ff; }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:15px;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
-.wrap{max-width:760px;margin:0 auto;padding:12px 12px 90px}
+.wrap{max-width:760px;margin:0 auto;padding:12px 12px 40px}
 header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 2px 10px}
 h1{font-size:18px;margin:0;font-weight:700}
 .sub{color:var(--mute);font-size:12px}
@@ -83,12 +83,20 @@ label.f{display:block;font-size:12px;color:var(--mute);margin:8px 0 4px;font-wei
 .vgrid{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center}
 .vgrid input{width:100%;text-align:center}
 /* bottom nav */
-nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav.tabs .in2{display:flex;max-width:760px;width:100%}
-nav.tabs button{flex:1;border:0;background:none;padding:9px 2px 8px;font-size:10.5px;color:var(--mute);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:600;position:relative}
-nav.tabs button span.e{font-size:18px}
-nav.tabs button.on{color:var(--p)}
-.badge{position:absolute;top:4px;right:calc(50% - 22px);background:var(--bad);color:#fff;border-radius:999px;font-size:10px;padding:1px 5px}
+nav.tabs{position:fixed;top:0;bottom:0;left:0;width:250px;max-width:82vw;background:var(--card);border-right:1px solid var(--line);z-index:30;transform:translateX(-105%);transition:transform .2s ease;overflow-y:auto;padding:calc(10px + env(safe-area-inset-top)) 10px 20px;box-shadow:0 0 30px rgba(0,0,0,.18)}
+nav.tabs.aberto{transform:none}
+nav.tabs .in2{display:flex;flex-direction:column;gap:2px}
+.menutopo{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 10px;font-size:15px}
+nav.tabs button{border:0;background:none;padding:12px 12px;font-size:15px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:600;border-radius:10px;text-align:left;position:relative}
+nav.tabs button span.e{font-size:20px;width:26px;text-align:center}
+nav.tabs button.on{background:var(--pbg);color:var(--p)}
+.badge{margin-left:auto;background:var(--bad);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px}
+.menuscrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:29;display:none}
+.menuscrim.on{display:block}
+.hamb{position:relative;font-size:18px;padding:6px 11px;flex:none}
+.hamb .dot{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--bad)}
+header{gap:10px}
+@media (min-width:1000px){ nav.tabs{transform:none;box-shadow:none} .wrap{margin-left:max(262px,calc(50% - 380px + 131px))} .hamb,.menuscrim,#btnFecharMenu{display:none!important} }
 /* sheet */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:10;display:none}
 .scrim.on{display:block}
@@ -119,6 +127,12 @@ nav.tabs button.on{color:var(--p)}
 .eqp{font-size:12px;padding:3px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
 .eqp.eu{background:var(--pbg);border-color:transparent}
 .eqp.ext{border-color:var(--warn)} .eqp.ext small{color:var(--warn);font-weight:600}
+.kpi{flex:1;min-width:90px;background:var(--bg);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column}
+.kpi b{font-size:22px} .kpi span{font-size:11.5px;color:var(--mute)} .kpi.kw{background:var(--warnbg)} .kpi.kw b{color:var(--warn)}
+.gest .gl{display:grid;grid-template-columns:1.3fr 1.1fr .8fr;gap:6px;margin-top:8px}
+.gest .gl div{background:var(--bg);border-radius:9px;padding:6px 8px;display:flex;flex-direction:column}
+.gest .gl span{font-size:10.5px;color:var(--mute)} .gest .gl b{font-size:13.5px}
+.gest.gw{border-left:4px solid #eab308} .gest.gj{border-left:4px solid #f97316;background:var(--warnbg)} .gest.gp{border-left:4px solid var(--bad)}
 .chat{display:flex;flex-direction:column;gap:8px;margin:10px 0}
 .msg{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 11px;max-width:92%;align-self:flex-start}
 .msg.eu{align-self:flex-end;background:var(--pbg);border-color:transparent}
@@ -154,8 +168,9 @@ nav.tabs button.on{color:var(--p)}
 </div>
 <div class="wrap">
   <header>
-    <div>
-      <h1>Agenda de Consultas</h1>
+    <button class="btn sm hamb" id="btnMenu" aria-label="Abrir menu">☰<span class="dot hidden" id="menuDot"></span></button>
+    <div style="flex:1;min-width:0">
+      <h1 id="titulo">Agenda de Consultas</h1>
       <div class="sub" id="sub">Carregando…</div>
     </div>
     <div class="row" style="gap:6px"><button class="btn sm" id="btnTema" title="Modo claro/noturno" aria-label="Alternar modo noturno"></button><button class="btn sm" id="btnBuscar" title="Buscar paciente" aria-label="Buscar paciente">🔎</button><button class="btn sm d" id="btnSair" title="Sair da conta">Sair</button></div>
@@ -168,16 +183,19 @@ nav.tabs button.on{color:var(--p)}
   <div id="view"></div>
 </div>
 
-<nav class="tabs"><div class="in2">
+<nav class="tabs" id="menu"><div class="in2">
+  <div class="menutopo"><b>Menu</b><button class="icon" id="btnFecharMenu" aria-label="Fechar menu">✕</button></div>
   <button data-t="agenda" class="on"><span class="e">📅</span>Agenda</button>
   <button data-t="remarcar"><span class="e">⚠️</span>Remarcar<span class="badge hidden" id="badge"></span></button>
   <button data-t="avisar"><span class="e">📲</span>Avisar<span class="badge hidden" id="badge2"></span></button>
   <button data-t="bloqueios"><span class="e">🔒</span>Bloqueios</button>
   <button data-t="lembretes"><span class="e">📝</span>Lembretes<span class="badge hidden" id="badge3"></span></button>
   <button data-t="mural"><span class="e">💬</span>Mural<span class="badge hidden" id="badge4"></span></button>
+  <button data-t="gestantes"><span class="e">🤰</span>Gestantes<span class="badge hidden" id="badge5"></span></button>
   <button data-t="ajustes"><span class="e">⚙️</span>Ajustes</button>
 </div></nav>
 
+<div class="menuscrim" id="menuScrim"></div>
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
@@ -343,6 +361,10 @@ const Store = {
     if(DB){ const {id,...b}=a; try{ await DB.collection('agendamentos').doc(id).set(b);}catch(e){erroDb(e)} } else lsSave(); },
   async delAg(id){ S.ag=S.ag.filter(x=>x.id!==id); render();
     if(DB){ try{ await DB.collection('agendamentos').doc(id).delete();}catch(e){erroDb(e)} } else lsSave(); },
+  async addGest(x){ const id=uid(); const doc={...x,criadoEm:Date.now()}; S.gest=[...(S.gest||[]),{id,...doc}]; render(); try{ await DB.collection('gestantes').doc(id).set(doc);}catch(e){erroDb(e)} return id; },
+  async updGest(id,patch){ const g=(S.gest||[]).find(x=>x.id===id); if(g) Object.assign(g,patch); render(); try{ await DB.collection('gestantes').doc(id).update(patch);}catch(e){erroDb(e)} },
+  async delGest(id){ S.gest=(S.gest||[]).filter(x=>x.id!==id); render(); try{ await DB.collection('gestantes').doc(id).delete();}catch(e){erroDb(e)} },
+  async restoreGest(g){ const {id,...doc}=g; S.gest=[...(S.gest||[]),g]; render(); try{ await DB.collection('gestantes').doc(id).set(doc);}catch(e){erroDb(e)} },
   async addAssunto(x){ const id=uid(); const doc={...x,criadoEm:Date.now(),ordem:Date.now()}; S.assuntos=[...(S.assuntos||[]),{id,...doc}]; render(); try{ await DB.collection('assuntos').doc(id).set(doc);}catch(e){erroDb(e)} },
   async updAssunto(id,patch){ const a=(S.assuntos||[]).find(x=>x.id===id); if(a) Object.assign(a,patch); render(); try{ await DB.collection('assuntos').doc(id).update(patch);}catch(e){erroDb(e)} },
   async delAssunto(id){ S.assuntos=(S.assuntos||[]).filter(x=>x.id!==id); render(); try{ await DB.collection('assuntos').doc(id).delete();}catch(e){erroDb(e)} },
@@ -408,7 +430,7 @@ async function syncOcup(){
   try{ await DB.collection('ocupacao').doc(meuPid()).set({nome:S.cfg.acsNome||'',counts,atualizadoEm:Date.now()}); }catch(e){ ocupUltimo=''; }
 }
 function iniciar(){ render(); }
-function desconectar(){ UNSUBS.forEach(u=>{ try{u()}catch(e){} }); UNSUBS=[]; DB=null; S.ag=[];S.bl=[];S.lot=[];S.ext=[];S.lem=[];S.todo=[];S.notas=[];S.ocup=[];S.mural=[];S.muralLido=0;S.vistoBl=null; }
+function desconectar(){ UNSUBS.forEach(u=>{ try{u()}catch(e){} }); UNSUBS=[]; DB=null; S.ag=[];S.bl=[];S.lot=[];S.ext=[];S.lem=[];S.todo=[];S.notas=[];S.ocup=[];S.mural=[];S.gest=[];S.muralLido=0;S.vistoBl=null; }
 function conectar(db, usuario){
   desconectar(); DB=db; S.user=usuario; S.modo='carregando'; render();
   const nomes=['notas','afazeres','lembretes','extras','lotados','agendamentos','bloqueios'];
@@ -429,6 +451,7 @@ function conectar(db, usuario){
     }
   }
   UNSUBS.push(db.collection('ocupacao').onSnapshot(snap=>{ S.ocup=snap.docs.map(d=>({id:d.id,...d.data()})); render(); }, ()=>{}));
+  UNSUBS.push(db.collection('gestantes').onSnapshot(snap=>{ S.gest=snap.docs.map(d=>({id:d.id,...d.data()})); render(); }, ()=>{}));
   UNSUBS.push(db.collection('assuntos').onSnapshot(snap=>{ S.assuntos=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.ordem||a.criadoEm||0)-(b.ordem||b.criadoEm||0));
     if(!snap.metadata.fromCache && !S.assuntos.length && ADMIN_EMAILS.includes((usuario.email||'').toLowerCase()) && !S._seedAssuntos){ S._seedAssuntos=true; semearAssuntos(); }
     render(); }, ()=>{}));
@@ -447,9 +470,14 @@ const view = $('#view');
 function render(){
   document.body.dataset.prof=S.prof;
   document.querySelectorAll('#profSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===S.prof));
-  document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
+  document.querySelectorAll('nav.tabs button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
+  const TIT={agenda:'Agenda de Consultas',remarcar:'A remarcar',avisar:'Avisar pacientes',bloqueios:'Bloqueios',lembretes:'Lembretes',mural:'Mural',gestantes:'Gestantes',ajustes:'Ajustes',buscar:'Buscar'};
+  $('#titulo').textContent=TIT[S.tab]||'Agenda de Consultas';
+  $('#profSeg').classList.toggle('hidden',S.tab==='gestantes');
+  const nG=gestantesNaJanela().length; const b5=$('#badge5'); b5.textContent=nG; b5.classList.toggle('hidden',!nG);
   const pend=aRemarcar(); const bd=$('#badge'); bd.textContent=pend.length; bd.classList.toggle('hidden',!pend.length);
   const nMu=muralNaoLidas().length; const b4=$('#badge4'); b4.textContent=nMu; b4.classList.toggle('hidden',!nMu);
+  setTimeout(()=>{ const any=[...document.querySelectorAll('nav.tabs .badge')].some(x=>!x.classList.contains('hidden')); $('#menuDot').classList.toggle('hidden',!any); },0);
   const nLem=S.lem.length+S.todo.filter(t=>!t.feito).length; const b3=$('#badge3'); b3.textContent=nLem; b3.classList.toggle('hidden',!nLem);
   $('#btnBuscar').classList.toggle('p',S.tab==='buscar');
   const nAv=paraAvisar().length; const b2=$('#badge2'); b2.textContent=nAv; b2.classList.toggle('hidden',!nAv);
@@ -457,7 +485,7 @@ function render(){
   $('#banner').innerHTML = S.modo==='semacesso' ? `<div class="banner" style="background:var(--badbg);color:var(--bad)">O e-mail <b>${esc(S.user&&S.user.email)}</b> ainda não tem acesso. Peça ao Gabriel para liberar e depois recarregue a página. <button class="btn sm" data-act="sair" style="margin-left:6px">Trocar de conta</button></div>`
     : S.modo==='cota' ? '<div class="banner" style="background:var(--badbg);color:var(--bad)">O limite diário gratuito do banco foi atingido. A agenda volta a funcionar de madrugada (por volta das 5h).</div>'
     : S.modo==='erro' ? '<div class="banner">Não consegui carregar os dados. Verifique a internet e recarregue a página.</div>' : '';
-  ({agenda:rAgenda, remarcar:rRemarcar, avisar:rAvisar, bloqueios:rBloqueios, buscar:rBuscar, lembretes:rLembretes, mural:rMural, ajustes:rAjustes})[S.tab]();
+  ({agenda:rAgenda, remarcar:rRemarcar, avisar:rAvisar, bloqueios:rBloqueios, buscar:rBuscar, lembretes:rLembretes, mural:rMural, gestantes:rGestantes, ajustes:rAjustes})[S.tab]();
   if(S.sheetDia) abrirDia(S.sheetDia,true);
 }
 
@@ -757,6 +785,75 @@ function rRecados(topo){
   $('#muTexto').oninput=e=>{ muralTexto=e.target.value; };
   marcarMuralLido();
 }
+const ADMIN_PID='jKLSyB40KnhJ4MkhFc1zZxpc4Ej1';
+const ACS_TODOS=[[ADMIN_PID,'Gabriel'],...OUTROS_ACS];
+const nomeDoAcs=pid=>(ACS_TODOS.find(x=>x[0]===pid)||[0,'?'])[1];
+const difDias=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
+function infoGest(g){
+  const hoje=todayIso(), faltam=difDias(g.dpp,hoje), igD=280-faltam;
+  const ini=iso(addDays(parse(g.dpp),-10)), fim=iso(addDays(parse(g.dpp),10));
+  let st='acomp'; if(g.nasceu) st='nasceu'; else if(hoje>fim) st='passou'; else if(hoje>=ini) st='janela'; else if(faltam<=30) st='perto';
+  return {faltam,igS:Math.floor(igD/7),igR:igD%7,igD,ini,fim,st,tri:igD<98?1:igD<196?2:3};
+}
+function gestantesNaJanela(){ return (S.gest||[]).filter(g=>!g.nasceu && g.dpp && ['janela','passou'].includes(infoGest(g).st)); }
+const podeEditarGest=g=>isAdmin()||g.acsId===meuPid();
+let gestFiltro='todas', gestForm={nome:'',acsId:'',modo:'dpp',data:'',obs:''}, verNascidas=false;
+function rGestantes(){
+  const todas=(S.gest||[]).filter(g=>g.dpp);
+  let L=todas.filter(g=>!g.nasceu);
+  if(gestFiltro==='minhas') L=L.filter(g=>g.acsId===meuPid()); else if(gestFiltro!=='todas') L=L.filter(g=>g.acsId===gestFiltro);
+  L.sort((a,b)=>a.dpp.localeCompare(b.dpp));
+  const ativas=todas.filter(g=>!g.nasceu), jan=gestantesNaJanela().length, mes=ativas.filter(g=>g.dpp.slice(0,7)===todayIso().slice(0,7)).length;
+  let h=`<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
+    <div class="kpi"><b>${ativas.length}</b><span>gestantes</span></div>
+    <div class="kpi ${jan?'kw':''}"><b>${jan}</b><span>na janela do parto</span></div>
+    <div class="kpi"><b>${mes}</b><span>DPP neste mês</span></div></div>
+    <div class="mini" style="margin-top:8px">Janela do parto = DPP 10 dias antes ou depois. Toda a equipe vê esta lista.</div></div>`;
+  h+=`<div class="chips" style="margin:4px 0 2px">${[['todas','Todas'],['minhas','Minhas'],...ACS_TODOS.map(([p,n])=>[p,n])].map(([v,l])=>`<button class="chip ${gestFiltro===v?'on':''}" data-act="g-filtro" data-v="${v}">${l}${v!=='todas'&&v!=='minhas'?` <b>${ativas.filter(g=>g.acsId===v).length}</b>`:''}</button>`).join('')}</div>`;
+  const ST={acomp:['🟢','Em acompanhamento',''],perto:['🟡','DPP em menos de 30 dias','gw'],janela:['🟠','Na janela do parto','gj'],passou:['🔴','Passou da janela — confirmar nascimento','gp']};
+  h+= L.length ? L.map(g=>{ const f=infoGest(g), s=ST[f.st];
+    return `<div class="card gest ${s[2]}"><div class="row between" style="align-items:flex-start"><div style="min-width:0"><div style="font-weight:700;font-size:15.5px">${esc(g.nome)}</div>
+      <div class="mini" style="margin-top:2px">ACS: <b style="color:var(--ink)">${esc(nomeDoAcs(g.acsId))}</b></div></div>
+      ${podeEditarGest(g)?`<button class="btn sm" data-act="g-editar" data-id="${g.id}">✎</button>`:''}</div>
+      <div class="gl"><div><span>DPP</span><b>${fmtLongo(g.dpp).replace(/\/\d{4}$/,'')}</b></div><div><span>Idade gestacional</span><b>${f.igD>=0&&f.igD<=315?`${f.igS} sem${f.igR?` e ${f.igR} d`:''}`:'—'}</b></div><div><span>${f.faltam>=0?'Faltam':'Passou'}</span><b>${Math.abs(f.faltam)} dia${Math.abs(f.faltam)===1?'':'s'}</b></div></div>
+      <div class="mini" style="margin-top:6px">${s[0]} ${s[1]} · janela ${fmtCurto(f.ini)} a ${fmtCurto(f.fim)}${f.igD>=0&&f.igD<=315?` · ${f.tri}º trimestre`:''}</div>
+      ${g.obs?`<div class="nota" style="margin-top:6px">📝 ${esc(g.obs)}</div>`:''}
+      ${podeEditarGest(g)&&['janela','passou','perto'].includes(f.st)?`<button class="btn sm" style="margin-top:8px" data-act="g-nasceu" data-id="${g.id}">👶 Registrar nascimento</button>`:''}</div>`; }).join('')
+    : `<div class="card"><div class="empty">Nenhuma gestante ${gestFiltro==='todas'?'cadastrada':'neste filtro'}.</div></div>`;
+  const nasc=todas.filter(g=>g.nasceu).sort((a,b)=>(b.nasceuEm||'').localeCompare(a.nasceuEm||''));
+  if(nasc.length) h+=`<div class="card"><button class="btn sm" data-act="g-vernasc">${verNascidas?'▾':'▸'} Já nasceram (${nasc.length})</button>${verNascidas?`<div class="list" style="margin-top:8px">${nasc.map(g=>`<div class="item"><div class="t"><b>${esc(g.nome)}</b><small>ACS ${esc(nomeDoAcs(g.acsId))} · nasceu ${g.nasceuEm?fmtCurto(g.nasceuEm):''} · DPP era ${fmtCurto(g.dpp)}</small></div>${podeEditarGest(g)?`<button class="btn sm" data-act="g-desnasc" data-id="${g.id}">Desfazer</button><button class="btn sm d" data-act="g-del" data-id="${g.id}">✕</button>`:''}</div>`).join('')}</div>`:''}</div>`;
+  // form
+  const souAdm=isAdmin(); if(!gestForm.acsId) gestForm.acsId=meuPid();
+  h+=`<div class="card"><h3>➕ Nova gestante</h3>
+    <label class="f">Nome</label><input class="in" id="gNome" value="${esc(gestForm.nome)}">
+    <label class="f">ACS responsável</label>${souAdm?`<div class="chips" style="flex-wrap:wrap">${ACS_TODOS.map(([p,n])=>`<button class="chip ${gestForm.acsId===p?'on':''}" data-act="g-acs" data-v="${p}">${n}</button>`).join('')}</div>`:`<div style="font-weight:600">${esc(nomeDoAcs(meuPid()))}</div>`}
+    <label class="f">Informar por</label><div class="seg"><button data-act="g-modo" data-v="dpp" class="${gestForm.modo==='dpp'?'on':''}">DPP</button><button data-act="g-modo" data-v="dum" class="${gestForm.modo==='dum'?'on':''}">DUM (última menstruação)</button></div>
+    <input type="date" class="in" id="gData" style="margin-top:8px" value="${gestForm.data}">
+    <div class="mini" id="gCalc" style="margin-top:4px"></div>
+    <label class="f">Observação (opcional — toda a equipe vê)</label><textarea class="in" id="gObs" rows="2" style="resize:vertical">${esc(gestForm.obs)}</textarea>
+    <button class="btn p" style="width:100%;margin-top:10px" data-act="g-salvar">Salvar gestante</button></div>`;
+  view.innerHTML=h;
+  const calc=()=>{ const v=$('#gData').value; gestForm.data=v; const el=$('#gCalc'); if(!v){ el.textContent=''; return; } const dpp=gestForm.modo==='dum'?iso(addDays(parse(v),280)):v; const f=infoGest({dpp}); el.innerHTML=`DPP: <b>${fmtLongo(dpp)}</b>${f.igD>=0&&f.igD<=315?` · hoje com ${f.igS} sem${f.igR?' e '+f.igR+' d':''}`:''}`; };
+  $('#gData').oninput=calc; $('#gData').onchange=calc; calc();
+  $('#gNome').oninput=e=>gestForm.nome=e.target.value; $('#gObs').oninput=e=>gestForm.obs=e.target.value;
+}
+function abrirEditarGest(id){
+  const g=(S.gest||[]).find(x=>x.id===id); if(!g) return; S.sheetDia=null;
+  sheet.innerHTML=`<div class="grab"></div><div class="row between"><h2>Editar gestante</h2><button class="icon" data-act="fechar">✕</button></div>
+  <label class="f">Nome</label><input class="in" id="geNome" value="${esc(g.nome)}">
+  ${isAdmin()?`<label class="f">ACS responsável</label><select class="in" id="geAcs">${ACS_TODOS.map(([p,n])=>`<option value="${p}" ${g.acsId===p?'selected':''}>${n}</option>`).join('')}</select>`:''}
+  <label class="f">DPP</label><input type="date" class="in" id="geDpp" value="${g.dpp}">
+  <label class="f">Observação (toda a equipe vê)</label><textarea class="in" id="geObs" rows="3" style="resize:vertical">${esc(g.obs||'')}</textarea>
+  <div class="row" style="margin-top:12px;gap:8px"><button class="btn p" data-act="ge-salvar" data-id="${id}" style="flex:1">Salvar</button><button class="btn d" data-act="g-del" data-id="${id}">Excluir</button></div>`;
+  sheet.classList.add('on'); scrim.classList.add('on');
+}
+function abrirNasceu(id){
+  const g=(S.gest||[]).find(x=>x.id===id); if(!g) return; S.sheetDia=null;
+  sheet.innerHTML=`<div class="grab"></div><div class="row between"><h2>👶 Nascimento — ${esc(g.nome)}</h2><button class="icon" data-act="fechar">✕</button></div>
+  <label class="f">Data do nascimento</label><input type="date" class="in" id="gnData" value="${todayIso()<g.dpp?todayIso():todayIso()}">
+  <button class="btn p" style="width:100%;margin-top:12px" data-act="gn-ok" data-id="${id}">Registrar</button>`;
+  sheet.classList.add('on'); scrim.classList.add('on');
+}
 let busca='';
 function rBuscar(){
   const q=busca.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
@@ -1005,6 +1102,24 @@ document.addEventListener('click',async ev=>{
     case 'ir-remarcar': S.tab='remarcar'; render(); window.scrollTo({top:0}); break;
     case 'bl-visto': S.vistoBl=Date.now(); render(); DB&&DB.doc('perfil').merge({vistoBl:S.vistoBl}).catch(()=>{}); break;
     case 'ir-mural': S.tab='mural'; render(); window.scrollTo({top:document.body.scrollHeight}); break;
+    case 'g-filtro': gestFiltro=d.v; rGestantes(); break;
+    case 'g-acs': gestForm.acsId=d.v; rGestantes(); break;
+    case 'g-modo': gestForm.modo=d.v; rGestantes(); break;
+    case 'g-salvar': {
+      const nome=nomeProprio($('#gNome').value), v=$('#gData').value;
+      if(!nome){ $('#gNome').focus(); toast('Escreva o nome.'); return; }
+      if(!v){ toast('Informe a '+(gestForm.modo==='dum'?'DUM':'DPP')+'.'); return; }
+      const dpp=gestForm.modo==='dum'?iso(addDays(parse(v),280)):v;
+      const acsId=isAdmin()?(gestForm.acsId||meuPid()):meuPid();
+      await Store.addGest({nome,acsId,dpp,obs:$('#gObs').value.trim(),nasceu:false,criadoPor:meuPid()});
+      gestForm={nome:'',acsId:'',modo:gestForm.modo,data:'',obs:''}; rGestantes(); toast(`🤰 ${esc(nome)} cadastrada — DPP ${fmtCurto(dpp)}.`); break; }
+    case 'g-editar': abrirEditarGest(d.id); break;
+    case 'ge-salvar': { const nome=nomeProprio($('#geNome').value), dpp=$('#geDpp').value; if(!nome||!dpp) return; const p={nome,dpp,obs:$('#geObs').value.trim()}; const sel=$('#geAcs'); if(sel) p.acsId=sel.value; const g=(S.gest||[]).find(x=>x.id===d.id); const antes=g?{nome:g.nome,dpp:g.dpp,obs:g.obs||'',acsId:g.acsId}:null; await Store.updGest(d.id,p); fecharSheet(); toast(`✓ Atualizado. ${antes?botaoDesfazer(()=>Store.updGest(d.id,antes)):''}`,7000); break; }
+    case 'g-del': { if(el.dataset.ok!=='1'){ el.dataset.ok='1'; el.textContent='Confirmar'; el.classList.add('p'); return; } const g=(S.gest||[]).find(x=>x.id===d.id); if(!g) return; const c={...g}; await Store.delGest(d.id); fecharSheet(); toast(`Gestante removida. ${botaoDesfazer(()=>Store.restoreGest(c))}`,8000); break; }
+    case 'g-nasceu': abrirNasceu(d.id); break;
+    case 'gn-ok': { const dt=$('#gnData').value||todayIso(); await Store.updGest(d.id,{nasceu:true,nasceuEm:dt}); fecharSheet(); toast(`👶 Nascimento registrado. ${botaoDesfazer(()=>Store.updGest(d.id,{nasceu:false,nasceuEm:null}))}`,8000); break; }
+    case 'g-desnasc': await Store.updGest(d.id,{nasceu:false,nasceuEm:null}); break;
+    case 'g-vernasc': verNascidas=!verNascidas; rGestantes(); break;
     case 'mu-sub': muralSub=d.v; rMural(); break;
     case 'as-salvar': { const t=$('#asTexto').value.trim(); if(!t){ $('#asTexto').focus(); return; } await Store.addAssunto({texto:t}); toast('⭐ Anotação adicionada.'); break; }
     case 'as-editar': abrirEditarAssunto(d.id); break;
@@ -1198,7 +1313,9 @@ $('#btnTema').onclick=()=>{ const n=document.documentElement.dataset.tema==='esc
 pintarTema();
 $('#btnSair').onclick=()=>{ const b=$('#btnSair'); if(b.dataset.ok!=='1'){ b.dataset.ok='1'; b.textContent='Sair?'; b.classList.add('p'); setTimeout(()=>{ b.dataset.ok=''; b.textContent='Sair'; b.classList.remove('p'); },3000); return; } b.dataset.ok=''; b.textContent='Sair'; b.classList.remove('p'); fecharSheet(); if(window.sairFirebase) window.sairFirebase(); };
 $('#btnBuscar').onclick=()=>{ S.tab='buscar'; fecharSheet(); render(); window.scrollTo({top:0}); setTimeout(()=>{ const q=$('#q'); q&&q.focus(); },50); };
-document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{ S.tab=b.dataset.t; fecharSheet(); render(); window.scrollTo({top:0}); });
+function abrirMenu(v){ $('#menu').classList.toggle('aberto',v); $('#menuScrim').classList.toggle('on',v); }
+$('#btnMenu').onclick=()=>abrirMenu(true); $('#btnFecharMenu').onclick=()=>abrirMenu(false); $('#menuScrim').onclick=()=>abrirMenu(false);
+document.querySelectorAll('nav.tabs button[data-t]').forEach(b=>b.onclick=()=>{ S.tab=b.dataset.t; abrirMenu(false); fecharSheet(); render(); window.scrollTo({top:0}); });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.matches('[data-draft$="n"]')){ const k=e.target.dataset.draft.slice(0,-1); const b=sheet.querySelector(`[data-act="add"][data-d="${k.slice(0,10)}"][data-t="${k.slice(10)}"]`); b&&b.click(); } if(e.key==='Escape') fecharSheet(); });
 
 function corrigirCampo(el){ if(el && el.matches('[data-draft$="n"],[data-draft$="b"],#edNome,#lemNome,#leNome')){ const v=nomeProprio(el.value); if(v!==el.value.trim()) el.value=v; } }
