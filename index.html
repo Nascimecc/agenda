@@ -96,7 +96,7 @@ nav.tabs button.on{background:var(--pbg);color:var(--p)}
 .hamb{position:relative;font-size:18px;padding:6px 11px;flex:none}
 .hamb .dot{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--bad)}
 header{gap:10px}
-@media (min-width:1000px){ nav.tabs{transform:none;box-shadow:none} .wrap{margin-left:max(262px,calc(50% - 380px + 131px))} .hamb,.menuscrim,#btnFecharMenu{display:none!important} }
+
 /* sheet */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:10;display:none}
 .scrim.on{display:block}
@@ -1337,6 +1337,7 @@ $('#btnSair').onclick=()=>{ const b=$('#btnSair'); if(b.dataset.ok!=='1'){ b.dat
 $('#btnBuscar').onclick=()=>{ S.tab='buscar'; fecharSheet(); render(); window.scrollTo({top:0}); setTimeout(()=>{ const q=$('#q'); q&&q.focus(); },50); };
 function abrirMenu(v){ $('#menu').classList.toggle('aberto',v); $('#menuScrim').classList.toggle('on',v); }
 $('#btnMenu').onclick=()=>abrirMenu(true); $('#btnFecharMenu').onclick=()=>abrirMenu(false); $('#menuScrim').onclick=()=>abrirMenu(false);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') abrirMenu(false); });
 document.querySelectorAll('nav.tabs button[data-t]').forEach(b=>b.onclick=()=>{ S.tab=b.dataset.t; abrirMenu(false); fecharSheet(); render(); window.scrollTo({top:0}); });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.matches('[data-draft$="n"]')){ const k=e.target.dataset.draft.slice(0,-1); const b=sheet.querySelector(`[data-act="add"][data-d="${k.slice(0,10)}"][data-t="${k.slice(10)}"]`); b&&b.click(); } if(e.key==='Escape') fecharSheet(); });
 
