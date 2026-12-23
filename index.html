@@ -804,8 +804,11 @@ const difDias=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
 function infoGest(g){
   const hoje=todayIso(), faltam=difDias(g.dpp,hoje), igD=280-faltam;
   const ini=iso(addDays(parse(g.dpp),-10)), fim=iso(addDays(parse(g.dpp),10));
-  let st='acomp'; if(g.nasceu) st='nasceu'; else if(hoje>fim) st='passou'; else if(hoje>=ini) st='janela'; else if(faltam<=30) st='perto';
-  return {faltam,igS:Math.floor(igD/7),igR:igD%7,igD,ini,fim,st,tri:igD<98?1:igD<196?2:3};
+  let st='acomp', alvo=g.dpp, falt=faltam, igParto=null;
+  if(g.partoProg){ alvo=g.partoProg; falt=difDias(g.partoProg,hoje); const ip=280-difDias(g.dpp,g.partoProg); igParto={s:Math.floor(ip/7),r:ip%7};
+    if(g.nasceu) st='nasceu'; else if(hoje>g.partoProg) st='passou'; else if(falt<=7) st='janela'; else if(falt<=30) st='perto'; }
+  else { if(g.nasceu) st='nasceu'; else if(hoje>fim) st='passou'; else if(hoje>=ini) st='janela'; else if(faltam<=30) st='perto'; }
+  return {faltam:falt,igS:Math.floor(igD/7),igR:igD%7,igD,ini,fim,st,tri:igD<98?1:igD<196?2:3,alvo,igParto};
 }
 function gestantesNaJanela(){ return (S.gest||[]).filter(g=>!g.nasceu && g.dpp && ['janela','passou'].includes(infoGest(g).st)); }
 const podeEditarGest=g=>isAdmin()||g.acsId===meuPid();
@@ -814,21 +817,22 @@ function rGestantes(){
   const todas=(S.gest||[]).filter(g=>g.dpp);
   let L=todas.filter(g=>!g.nasceu);
   if(gestFiltro==='minhas') L=L.filter(g=>g.acsId===meuPid()); else if(gestFiltro!=='todas') L=L.filter(g=>g.acsId===gestFiltro);
-  L.sort((a,b)=>a.dpp.localeCompare(b.dpp));
-  const ativas=todas.filter(g=>!g.nasceu), jan=gestantesNaJanela().length, mes=ativas.filter(g=>g.dpp.slice(0,7)===todayIso().slice(0,7)).length;
+  const efet=g=>g.partoProg||g.dpp; L.sort((a,b)=>efet(a).localeCompare(efet(b)));
+  const ativas=todas.filter(g=>!g.nasceu), jan=gestantesNaJanela().length, mes=ativas.filter(g=>(g.partoProg||g.dpp).slice(0,7)===todayIso().slice(0,7)).length;
   let h=`<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
     <div class="kpi"><b>${ativas.length}</b><span>gestantes</span></div>
     <div class="kpi ${jan?'kw':''}"><b>${jan}</b><span>na janela do parto</span></div>
-    <div class="kpi"><b>${mes}</b><span>DPP neste mês</span></div></div>
+    <div class="kpi"><b>${mes}</b><span>parto previsto neste mês</span></div></div>
     <div class="mini" style="margin-top:8px">Janela do parto = DPP 10 dias antes ou depois. Toda a equipe vê esta lista.</div></div>`;
   h+=`<div class="chips" style="margin:4px 0 2px">${[['todas','Todas'],['minhas','Minhas'],...ACS_TODOS.map(([p,n])=>[p,n])].map(([v,l])=>`<button class="chip ${gestFiltro===v?'on':''}" data-act="g-filtro" data-v="${v}">${l}${v!=='todas'&&v!=='minhas'?` <b>${ativas.filter(g=>g.acsId===v).length}</b>`:''}</button>`).join('')}</div>`;
   const ST={acomp:['🟢','Em acompanhamento',''],perto:['🟡','DPP em menos de 30 dias','gw'],janela:['🟠','Na janela do parto','gj'],passou:['🔴','Passou da janela — confirmar nascimento','gp']};
   h+= L.length ? L.map(g=>{ const f=infoGest(g), s=ST[f.st];
     return `<div class="card gest ${s[2]}"><div class="row between" style="align-items:flex-start"><div style="min-width:0"><div style="font-weight:700;font-size:15.5px">${esc(g.nome)}</div>
-      <div class="mini" style="margin-top:2px">ACS: <b style="color:var(--ink)">${esc(nomeDoAcs(g.acsId))}</b></div></div>
+      <div class="mini" style="margin-top:2px">ACS: <b style="color:var(--ink)">${esc(nomeDoAcs(g.acsId))}</b>${g.altoRisco?' <span class="tag">⚠️ alto risco</span>':''}</div></div>
       ${podeEditarGest(g)?`<button class="btn sm" data-act="g-editar" data-id="${g.id}">✎</button>`:''}</div>
-      <div class="gl"><div><span>DPP</span><b>${fmtLongo(g.dpp).replace(/\/\d{4}$/,'')}</b></div><div><span>Idade gestacional</span><b>${f.igD>=0&&f.igD<=315?`${f.igS} sem${f.igR?` e ${f.igR} d`:''}`:'—'}</b></div><div><span>${f.faltam>=0?'Faltam':'Passou'}</span><b>${Math.abs(f.faltam)} dia${Math.abs(f.faltam)===1?'':'s'}</b></div></div>
-      <div class="mini" style="margin-top:6px">${s[0]} ${s[1]} · janela ${fmtCurto(f.ini)} a ${fmtCurto(f.fim)}${f.igD>=0&&f.igD<=315?` · ${f.tri}º trimestre`:''}</div>
+      <div class="gl"><div><span>DPP</span><b>${fmtLongo(g.dpp).replace(/\/\d{4}$/,'')}</b></div><div><span>Idade gestacional</span><b>${f.igD>=0&&f.igD<=315?`${f.igS} sem${f.igR?` e ${f.igR} d`:''}`:'—'}</b></div><div><span>${f.faltam>=0?(g.partoProg?'Faltam p/ parto':'Faltam'):'Passou'}</span><b>${Math.abs(f.faltam)} dia${Math.abs(f.faltam)===1?'':'s'}</b></div></div>
+      ${g.partoProg?`<div class="nota" style="margin-top:6px;background:var(--warnbg)">🏥 <b>${g.partoTipo==='inducao'?'Indução':'Cesárea'} programada ${g.partoAte?'até':'em'} ${fmtLongo(g.partoProg).replace(/\/\d{4}$/,'')}</b> · IG nesse dia: ${f.igParto.s} sem${f.igParto.r?' e '+f.igParto.r+' d':''}</div>`:''}
+      <div class="mini" style="margin-top:6px">${s[0]} ${g.partoProg?{acomp:'Em acompanhamento',perto:'Parto em menos de 30 dias',janela:'Parto programado nesta semana',passou:'Data programada passou — confirmar nascimento'}[f.st]:s[1]}${g.partoProg?'':` · janela ${fmtCurto(f.ini)} a ${fmtCurto(f.fim)}`}${f.igD>=0&&f.igD<=315?` · ${f.tri}º trimestre`:''}</div>
       ${g.obs?`<div class="nota" style="margin-top:6px">📝 ${esc(g.obs)}</div>`:''}
       ${podeEditarGest(g)&&['janela','passou','perto'].includes(f.st)?`<button class="btn sm" style="margin-top:8px" data-act="g-nasceu" data-id="${g.id}">👶 Registrar nascimento</button>`:''}</div>`; }).join('')
     : `<div class="card"><div class="empty">Nenhuma gestante ${gestFiltro==='todas'?'cadastrada':'neste filtro'}.</div></div>`;
@@ -842,6 +846,8 @@ function rGestantes(){
     <label class="f">Informar por</label><div class="seg"><button data-act="g-modo" data-v="dpp" class="${gestForm.modo==='dpp'?'on':''}">DPP</button><button data-act="g-modo" data-v="dum" class="${gestForm.modo==='dum'?'on':''}">DUM (última menstruação)</button></div>
     <input type="date" class="in" id="gData" style="margin-top:8px" value="${gestForm.data}">
     <div class="mini" id="gCalc" style="margin-top:4px"></div>
+    <label class="switch" style="border:0;margin-top:6px"><span>⚠️ Gestação de alto risco</span><input type="checkbox" id="gRisco"></label>
+    <label class="f">Parto programado (opcional — cesárea ou indução)</label><div class="row" style="gap:6px;flex-wrap:wrap"><select class="in" id="gPTipo" style="width:auto"><option value="cesarea">Cesárea</option><option value="inducao">Indução</option></select><select class="in" id="gPAte" style="width:auto"><option value="1">até</option><option value="">em</option></select><input type="date" class="in" id="gPData" style="flex:1;min-width:140px"></div>
     <label class="f">Observação (opcional — toda a equipe vê)</label><textarea class="in" id="gObs" rows="2" style="resize:vertical">${esc(gestForm.obs)}</textarea>
     <button class="btn p" style="width:100%;margin-top:10px" data-act="g-salvar">Salvar gestante</button></div>`;
   view.innerHTML=h;
@@ -855,6 +861,8 @@ function abrirEditarGest(id){
   <label class="f">Nome</label><input class="in" id="geNome" value="${esc(g.nome)}">
   ${isAdmin()?`<label class="f">ACS responsável</label><select class="in" id="geAcs">${ACS_TODOS.map(([p,n])=>`<option value="${p}" ${g.acsId===p?'selected':''}>${n}</option>`).join('')}</select>`:''}
   <label class="f">DPP</label><input type="date" class="in" id="geDpp" value="${g.dpp}">
+  <label class="switch" style="border:0;margin-top:6px"><span>⚠️ Gestação de alto risco</span><input type="checkbox" id="geRisco" ${g.altoRisco?'checked':''}></label>
+  <label class="f">Parto programado (opcional — deixe em branco se não houver)</label><div class="row" style="gap:6px;flex-wrap:wrap"><select class="in" id="gePTipo" style="width:auto"><option value="cesarea" ${g.partoTipo!=='inducao'?'selected':''}>Cesárea</option><option value="inducao" ${g.partoTipo==='inducao'?'selected':''}>Indução</option></select><select class="in" id="gePAte" style="width:auto"><option value="1" ${g.partoAte!==false?'selected':''}>até</option><option value="" ${g.partoAte===false?'selected':''}>em</option></select><input type="date" class="in" id="gePData" value="${g.partoProg||''}" style="flex:1;min-width:140px"></div>
   <label class="f">Observação (toda a equipe vê)</label><textarea class="in" id="geObs" rows="3" style="resize:vertical">${esc(g.obs||'')}</textarea>
   <div class="row" style="margin-top:12px;gap:8px"><button class="btn p" data-act="ge-salvar" data-id="${id}" style="flex:1">Salvar</button><button class="btn d" data-act="g-del" data-id="${id}">Excluir</button></div>`;
   sheet.classList.add('on'); scrim.classList.add('on');
@@ -1133,10 +1141,11 @@ document.addEventListener('click',async ev=>{
       if(!v){ toast('Informe a '+(gestForm.modo==='dum'?'DUM':'DPP')+'.'); return; }
       const dpp=gestForm.modo==='dum'?iso(addDays(parse(v),280)):v;
       const acsId=isAdmin()?(gestForm.acsId||meuPid()):meuPid();
-      await Store.addGest({nome,acsId,dpp,obs:$('#gObs').value.trim(),nasceu:false,criadoPor:meuPid()});
+      const pData=$('#gPData').value||null;
+      await Store.addGest({nome,acsId,dpp,obs:$('#gObs').value.trim(),nasceu:false,criadoPor:meuPid(),altoRisco:$('#gRisco').checked,partoProg:pData,partoTipo:pData?$('#gPTipo').value:null,partoAte:pData?!!$('#gPAte').value:null});
       gestForm={nome:'',acsId:'',modo:gestForm.modo,data:'',obs:''}; rGestantes(); toast(`🤰 ${esc(nome)} cadastrada — DPP ${fmtCurto(dpp)}.`); break; }
     case 'g-editar': abrirEditarGest(d.id); break;
-    case 'ge-salvar': { const nome=nomeProprio($('#geNome').value), dpp=$('#geDpp').value; if(!nome||!dpp) return; const p={nome,dpp,obs:$('#geObs').value.trim()}; const sel=$('#geAcs'); if(sel) p.acsId=sel.value; const g=(S.gest||[]).find(x=>x.id===d.id); const antes=g?{nome:g.nome,dpp:g.dpp,obs:g.obs||'',acsId:g.acsId}:null; await Store.updGest(d.id,p); fecharSheet(); toast(`✓ Atualizado. ${antes?botaoDesfazer(()=>Store.updGest(d.id,antes)):''}`,7000); break; }
+    case 'ge-salvar': { const nome=nomeProprio($('#geNome').value), dpp=$('#geDpp').value; if(!nome||!dpp) return; const pd=$('#gePData').value||null; const p={nome,dpp,obs:$('#geObs').value.trim(),altoRisco:$('#geRisco').checked,partoProg:pd,partoTipo:pd?$('#gePTipo').value:null,partoAte:pd?!!$('#gePAte').value:null}; const sel=$('#geAcs'); if(sel) p.acsId=sel.value; const g=(S.gest||[]).find(x=>x.id===d.id); const antes=g?{nome:g.nome,dpp:g.dpp,obs:g.obs||'',acsId:g.acsId,altoRisco:!!g.altoRisco,partoProg:g.partoProg||null,partoTipo:g.partoTipo||null,partoAte:g.partoAte??null}:null; await Store.updGest(d.id,p); fecharSheet(); toast(`✓ Atualizado. ${antes?botaoDesfazer(()=>Store.updGest(d.id,antes)):''}`,7000); break; }
     case 'g-del': { if(el.dataset.ok!=='1'){ el.dataset.ok='1'; el.textContent='Confirmar'; el.classList.add('p'); return; } const g=(S.gest||[]).find(x=>x.id===d.id); if(!g) return; const c={...g}; await Store.delGest(d.id); fecharSheet(); toast(`Gestante removida. ${botaoDesfazer(()=>Store.restoreGest(c))}`,8000); break; }
     case 'g-nasceu': abrirNasceu(d.id); break;
     case 'gn-ok': { const dt=$('#gnData').value||todayIso(); await Store.updGest(d.id,{nasceu:true,nasceuEm:dt}); fecharSheet(); toast(`👶 Nascimento registrado. ${botaoDesfazer(()=>Store.updGest(d.id,{nasceu:false,nasceuEm:null}))}`,8000); break; }
