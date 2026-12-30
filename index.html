@@ -281,8 +281,28 @@ try{ const p=localStorage.getItem('agenda-prof'); if(p&&PROFS[p]) S.prof=p; }cat
 
 /* ===================== Regras ===================== */
 const extraDia=(prof,s,t)=>S.ext.find(x=>x.prof===prof&&x.data===s&&x.turno===t)||null;
+const CRON_INICIO='2027-02-01';
+const DEFAULT_CRON={
+  ednaldo:{1:{r:'Atendimento clínico',c:'Atendimento clínico',M:3,T:3},2:{r:'Hiperdia / Puericultura',c:'Hiperdia / Puericultura',M:3,T:3},3:{r:'VD / Demanda / Pré-natal',c:'Pré-natal',M:3,T:3},4:{r:'Receita / SISREG',c:'',M:0,T:0},5:{r:'DAC',c:'',M:0,T:0}},
+  elaine:{1:{r:'DAC',c:'',M:0,T:0},2:{r:'Preventivo',c:'Preventivo',M:3,T:3},3:{r:'VD / Administrativo',c:'',M:0,T:0},4:{r:'Puericultura / Hiperdia',c:'Puericultura / Hiperdia',M:3,T:3},5:{r:'Pré-natal',c:'Pré-natal',M:3,T:3}}
+};
+const cronCfg=()=>S.cfg.cron||DEFAULT_CRON;
+function diaCron(prof,s){ if(!s||s<CRON_INICIO) return null; const wd=parse(s).getDay(); if(wd===0||wd===6) return null; const d=(cronCfg()[prof]||{})[wd]; if(!d) return null;
+  return {r:d.r||'',cats:String(d.c||'').split('/').map(x=>x.trim()).filter(Boolean),M:+d.M||0,T:+d.T||0}; }
+const catsDia=(prof,s)=>{ const d=diaCron(prof,s); return d?d.cats:null; };
+const aceitaCat=(prof,s,cat)=>{ if(!cat) return true; const c=catsDia(prof,s); return !c||c.includes(cat); };
+function tiposDoProf(prof){ const set=[]; for(const w of [1,2,3,4,5]){ String(((cronCfg()[prof]||{})[w]||{}).c||'').split('/').map(x=>x.trim()).filter(Boolean).forEach(c=>{ if(!set.includes(c)) set.push(c); }); } return set; }
+const precisaConferir=a=>{ const c=catsDia(a.prof,a.data); return !!(c&&c.length&&!a.cat); };
+const tagCat=a=>a.cat?`<span class="tag" style="background:var(--pbg);color:var(--p)">${esc(a.cat)}</span>`:'';
+function motivoFechado(prof,s,t){ const b=bloqueio(prof,s,t); if(b) return b.motivo; const d=diaCron(prof,s); if(d&&!(d[t]>0)&&!extraDia(prof,s,t)) return 'Novo cronograma: '+(d.r||'sem atendimento'); return ''; }
+function tipoErrado(a){ const c=catsDia(a.prof,a.data); return !!(a.cat && c && c.length && !c.includes(a.cat)); }
+function motivoAg(a){ const m=motivoFechado(a.prof,a.data,a.turno); if(m) return m; if(tipoErrado(a)){ const d=diaCron(a.prof,a.data); return `${a.cat} não é atendido neste dia (${d?d.r:''})`; } return ''; }
+const normN=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+function naListaGest(nome){ const n=normN(nome); if(!n) return false; return (S.gest||[]).some(g=>!g.nasceu && (normN(g.nome)===n || normN(g.nome).includes(n) || n.includes(normN(g.nome)))); }
+const ehPreNatal=c=>normN(c).replace(/[^a-z]/g,'')==='prenatal';
 function vagas(prof,s,t){
   const ex=extraDia(prof,s,t); if(ex) return +ex.vagas||0;
+  const dc=diaCron(prof,s); if(dc) return +dc[t]||0;
   const wd=parse(s).getDay(); if(wd===0||wd===6) return 0;
   const v=(S.cfg.vagas?.[prof]?.[wd]) || DEFAULT_VAGAS[prof][wd] || {M:0,T:0};
   return +v[t]||0;
@@ -311,12 +331,13 @@ function estado(prof,s,t){
   if(lt) return {tipo: n>cap?'over':'full', cap, n, lot:lt};
   return {tipo: n>cap?'over': n===cap?'full':'free', cap, n};
 }
-function proximasVagas(prof,qtd=8,excluir=null,occ={}){
+function proximasVagas(prof,qtd=8,excluir=null,occ={},cat=null){
   const out=[]; let d=new Date(); d.setHours(0,0,0,0);
   for(let i=0;i<180&&out.length<qtd;i++,d=addDays(d,1)){
     const s=iso(d);
     for(const t of ['M','T']){
       if(excluir && excluir.data===s && excluir.turno===t) continue;
+      if(!aceitaCat(prof,s,cat)) continue;
       const e=estado(prof,s,t);
       const livres=e.cap-e.n-(occ[prof+'|'+s+'|'+t]||0);
       if(e.tipo==='free' && livres>0) out.push({data:s,turno:t,livres});
@@ -325,12 +346,13 @@ function proximasVagas(prof,qtd=8,excluir=null,occ={}){
   }
   return out;
 }
-function opcoesRemarcar(prof,qtd,excluir,soLotados){
+function opcoesRemarcar(prof,qtd,excluir,soLotados,cat=null){
   const out=[]; let d=new Date(); d.setHours(0,0,0,0);
   for(let i=0;i<180&&out.length<qtd;i++,d=addDays(d,1)){
     const s=iso(d);
     for(const t of ['M','T']){
       if(excluir && excluir.data===s && excluir.turno===t) continue;
+      if(!aceitaCat(prof,s,cat)) continue;
       const e=estado(prof,s,t);
       if(e.cap>0 && e.tipo!=='lock' && (soLotados ? !!e.lot : !e.lot)) out.push({data:s,turno:t,livres:e.cap-e.n,n:e.n,cap:e.cap,lot:e.lot});
       if(out.length>=qtd) break;
@@ -341,7 +363,7 @@ function opcoesRemarcar(prof,qtd,excluir,soLotados){
 function ehExtra(a){ const cap=vagas(a.prof,a.data,a.turno); const L=doTurno(a.prof,a.data,a.turno); const i=L.findIndex(x=>x.id===a.id); return i>=cap; }
 function aRemarcar(){
   const hoje=todayIso();
-  return S.ag.filter(a=>a.data>=hoje && bloqueio(a.prof,a.data,a.turno)).sort((a,b)=>a.data.localeCompare(b.data)||a.turno.localeCompare(b.turno));
+  return S.ag.filter(a=>a.data>=hoje && motivoAg(a)).sort((a,b)=>a.data.localeCompare(b.data)||a.turno.localeCompare(b.turno));
 }
 
 /* ===================== Armazenamento ===================== */
@@ -414,7 +436,7 @@ const Store = {
     if(DB){ try{ await DB.collection('bloqueios').doc(id).delete();}catch(e){erroDb(e)} } else lsSave(); },
   async saveCfg(){ render();
     if(DB){ try{
-      if(isAdmin()) await DB.doc('config/equipe').set(JSON.parse(JSON.stringify({vagas:S.cfg.vagas,feriadosOff:S.cfg.feriadosOff??null,nAcs:+S.cfg.nAcs||4})));
+      if(isAdmin()) await DB.doc('config/equipe').set(JSON.parse(JSON.stringify({vagas:S.cfg.vagas,feriadosOff:S.cfg.feriadosOff??null,nAcs:+S.cfg.nAcs||4,cron:S.cfg.cron||null})));
       await DB.doc('perfil').merge({msgModelo:S.cfg.msgModelo||null,acsNome:S.cfg.acsNome||''});
     }catch(e){erroDb(e)} } }
 };
@@ -458,7 +480,7 @@ function conectar(db, usuario){
     if(!snap.metadata.fromCache && !S.assuntos.length && ADMIN_EMAILS.includes((usuario.email||'').toLowerCase()) && !S._seedAssuntos){ S._seedAssuntos=true; semearAssuntos(); }
     render(); }, ()=>{}));
   UNSUBS.push(db.collection('mural').where('criadoEm','>=',Date.now()-120*864e5).onSnapshot(snap=>{ S.mural=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.criadoEm-b.criadoEm); render(); }, ()=>{}));
-  UNSUBS.push(db.doc('config/equipe').onSnapshot(snap=>{ if(snap.exists){ const c=snap.data(); S.cfg.vagas=JSON.parse(JSON.stringify(c.vagas||DEFAULT_VAGAS)); S.cfg.feriadosOff=c.feriadosOff?[...c.feriadosOff]:null; S.cfg.nAcs=c.nAcs||4; } if(!snap.metadata.fromCache) pronto('cfg'); render(); }, fail));
+  UNSUBS.push(db.doc('config/equipe').onSnapshot(snap=>{ if(snap.exists){ const c=snap.data(); S.cfg.vagas=JSON.parse(JSON.stringify(c.vagas||DEFAULT_VAGAS)); S.cfg.feriadosOff=c.feriadosOff?[...c.feriadosOff]:null; S.cfg.nAcs=c.nAcs||4; S.cfg.cron=c.cron||null; } if(!snap.metadata.fromCache) pronto('cfg'); render(); }, fail));
   UNSUBS.push(db.doc('perfil').onSnapshot(snap=>{ const c=snap.exists?snap.data():{};
     if(!snap.metadata.fromCache){ if(c.vistoBl==null){ c.vistoBl=Date.now(); db.doc('perfil').merge({vistoBl:c.vistoBl}).catch(()=>{}); } }
     S.vistoBl=c.vistoBl||Date.now(); S.muralLido=Math.max(S.muralLido||0, c.muralLido||0);
@@ -477,7 +499,7 @@ function render(){
   $('#titulo').textContent=TIT[S.tab]||'Agenda de Consultas';
   $('#profSeg').classList.toggle('hidden',S.tab==='gestantes');
   const nG=gestantesNaJanela().length; const b5=$('#badge5'); b5.textContent=nG; b5.classList.toggle('hidden',!nG);
-  const pend=aRemarcar(); const bd=$('#badge'); bd.textContent=pend.length; bd.classList.toggle('hidden',!pend.length);
+  const pend=aRemarcar(); const nConf=isAdmin()?problemasConferencia().filter(a=>a.pid!==meuPid()).length:0; const bd=$('#badge'); bd.textContent=pend.length+nConf; bd.classList.toggle('hidden',!(pend.length+nConf));
   const nMu=muralNaoLidas().length; const b4=$('#badge4'); b4.textContent=nMu; b4.classList.toggle('hidden',!nMu);
   setTimeout(()=>{ const any=[...document.querySelectorAll('nav.tabs .badge')].some(x=>!x.classList.contains('hidden')); $('#menuDot').classList.toggle('hidden',!any); },0);
   const nLem=S.lem.length+S.todo.filter(t=>!t.feito).length; const b3=$('#badge3'); b3.textContent=nLem; b3.classList.toggle('hidden',!nLem);
@@ -511,8 +533,9 @@ function rAgenda(){
   if(fix.length) h+=`<div class="card" style="background:var(--pbg);border-color:transparent"><h3>🗒️ Lembrar sobre ${PROFS[P].nome}</h3>${fix.map(n=>`<div style="white-space:pre-wrap;font-size:13.5px;margin-top:4px">📌 ${esc(n.texto)}</div>`).join('')}</div>`;
   const urg=S.todo.filter(t=>!t.feito&&t.prazo&&t.prazo<=hoje);
   if(urg.length) h+=`<div class="card" style="background:var(--warnbg);border-color:transparent"><h3 style="color:var(--warn)">✅ Afazeres para hoje ou atrasados (${urg.length})</h3><div class="list">${urg.map(t=>`<div class="row" style="gap:8px"><input type="checkbox" data-act="td-feito" data-id="${t.id}" style="width:20px;height:20px;flex:none"><span style="font-size:13.5px">${esc(t.texto)}${t.prazo<hoje?' <b style="color:var(--bad)">(atrasado)</b>':''}</span></div>`).join('')}</div></div>`;
-  const prox=proximasVagas(P,8);
-  h+=`<div class="card"><h3>✅ Próximas vagas livres — ${PROFS[P].nome}</h3>${prox.length?`<div class="chips">${prox.map(v=>`<button class="chip" data-act="dia" data-d="${v.data}">${fmtCurto(v.data)} · ${TURNOS[v.turno]} · <b>${v.livres}</b></button>`).join('')}</div>`:'<div class="empty">Nenhuma vaga nos próximos 6 meses.</div>'}</div>`;
+  S.catFiltro=S.catFiltro||{}; const cf=S.catFiltro[P]||null; const tiposP=tiposDoProf(P);
+  const prox=proximasVagas(P,8,null,{},cf);
+  h+=`<div class="card"><h3>✅ Próximas vagas livres — ${PROFS[P].nome}</h3>${tiposP.length?`<div class="chips" style="margin-bottom:8px"><span class="mini" style="align-self:center">Tipo:</span>${[[null,'Todos'],...tiposP.map(t=>[t,t])].map(([v,l])=>`<button class="chip ${cf===v?'on':''}" data-act="cat-filtro" data-v="${v||''}" style="padding:5px 10px">${esc(l)}</button>`).join('')}</div>`:''}${prox.length?`<div class="chips">${prox.map(v=>`<button class="chip" data-act="dia" data-d="${v.data}">${fmtCurto(v.data)} · ${TURNOS[v.turno]} · <b>${v.livres}</b></button>`).join('')}</div>`:'<div class="empty">Nenhuma vaga nos próximos 6 meses.</div>'}</div>`;
   // calendário
   const m=S.mes, y=m.getFullYear(), mo=m.getMonth();
   let d=new Date(y,mo,1); while(d.getDay()!==1) d=addDays(d,-1);
@@ -527,7 +550,7 @@ function rAgenda(){
       const txt = e.tipo==='lock' ? `${t} 🔒${e.n?' '+e.n:''}` : e.lot ? `${t} 📌 ${e.n}` : `${t} ${e.n}/${e.cap}`;
       pills+=`<span class="pill s-${e.tipo}">${txt}</span>`;
     }
-    cells+=`<div class="day ${d.getMonth()!==mo?'out':''} ${s<hoje?'past':''} ${s===hoje?'today':''} ${fer?'hol':''}" data-act="dia" data-d="${s}"><span class="n">${d.getDate()}${S.lem.some(l=>l.prof===P&&l.data===s)?' 📝':''}</span>${fer?`<span class="hn">${esc(fer.nome)}</span>`:''}${pills}</div>`;
+    cells+=`<div class="day ${d.getMonth()!==mo?'out':''} ${s<hoje?'past':''} ${s===hoje?'today':''} ${fer?'hol':''}" data-act="dia" data-d="${s}"><span class="n">${d.getDate()}${S.lem.some(l=>l.prof===P&&l.data===s)?' 📝':''}</span>${fer?`<span class="hn">${esc(fer.nome)}</span>`:(()=>{ const dc=diaCron(P,s); return dc?`<span class="hn" style="color:${dc.M||dc.T?'var(--p)':'var(--mute)'}">${esc(dc.r)}</span>`:''; })()}${pills}</div>`;
   }
   h+=`<div class="card"><div class="calhead"><button class="icon" data-act="mes" data-n="-1">‹</button><b>${MESES[mo]} ${y}</b><button class="icon" data-act="mes" data-n="1">›</button></div>
   <div class="grid">${['Seg','Ter','Qua','Qui','Sex'].map(x=>`<div class="dow">${x}</div>`).join('')}${cells}</div>
@@ -540,7 +563,7 @@ function rAgenda(){
 }
 function itemAg(a,mostrarProf){
   const bl=bloqueio(a.prof,a.data,a.turno);
-  return `<div class="item"><div class="t" data-act="dia" data-d="${a.data}" data-p="${a.prof}" style="cursor:pointer"><b>${esc(a.nome)}</b><small>${fmtCurto(a.data)} · ${TURNOS[a.turno]}${mostrarProf?' · '+PROFS[a.prof].nome:''}</small>${a.obs?'<div class="nota">📝 '+esc(a.obs)+'</div>':''}</div>${ehExtra(a)?'<span class="tag x">extra</span>':''}${bl?'<span class="tag">bloqueado</span>':''}<button class="btn sm" data-act="remarcar" data-id="${a.id}">Remarcar</button></div>`;
+  return `<div class="item"><div class="t" data-act="dia" data-d="${a.data}" data-p="${a.prof}" style="cursor:pointer"><b>${esc(a.nome)}</b><small>${fmtCurto(a.data)} · ${TURNOS[a.turno]}${mostrarProf?' · '+PROFS[a.prof].nome:''}</small>${a.obs?'<div class="nota">📝 '+esc(a.obs)+'</div>':''}${a.cat||precisaConferir(a)?'<div style="margin-top:3px">'+tagCat(a)+(precisaConferir(a)?' <span class="tag x">⚠️ conferir tipo</span>':'')+'</div>':''}</div>${ehExtra(a)?'<span class="tag x">extra</span>':''}${bl?'<span class="tag">bloqueado</span>':''}<button class="btn sm" data-act="remarcar" data-id="${a.id}">Remarcar</button></div>`;
 }
 
 let plano=null;
@@ -548,8 +571,8 @@ function montarPlano(){
   const L=aRemarcar().slice().sort((a,b)=>a.data.localeCompare(b.data)||a.turno.localeCompare(b.turno)||(a.criadoEm||0)-(b.criadoEm||0));
   const occ={}, out=[];
   for(const a of L){
-    const v=proximasVagas(a.prof,1,null,occ)[0];
-    const motivo=(bloqueio(a.prof,a.data,a.turno)||{}).motivo||'';
+    const v=proximasVagas(a.prof,1,null,occ,a.cat||null)[0];
+    const motivo=motivoAg(a);
     if(v){ const k=a.prof+'|'+v.data+'|'+v.turno; occ[k]=(occ[k]||0)+1; }
     out.push({id:a.id,nome:a.nome,prof:a.prof,de:a.data,deT:a.turno,para:v?v.data:null,paraT:v?v.turno:null,motivo});
   }
@@ -557,11 +580,11 @@ function montarPlano(){
 }
 function motTxt(m){ const w=m.split(' ')[0].toLowerCase(); return Object.keys(PROFS).includes(w) ? m : m.charAt(0).toLowerCase()+m.slice(1); }
 const MSG_PADRAO = 'Olá, {nome}! Aqui é {acs}, agente comunitário de saúde. Sua consulta com {profissional} marcada para {data_antiga} ({turno_antigo}) precisou ser remarcada ({motivo}). Nova data: *{nova_data}, {horario}*. Se não puder comparecer, me avise por aqui. Obrigado!';
-const CAMPOS = [['acs','Seu nome'],['nome','Nome completo'],['primeiro_nome','Primeiro nome'],['profissional','Profissional'],['data_antiga','Data antiga'],['turno_antigo','Turno antigo'],['motivo','Motivo'],['nova_data','Nova data'],['novo_turno','Novo turno'],['horario','Horário'],['ele_ela','ele/ela']];
+const CAMPOS = [['acs','Seu nome'],['nome','Nome completo'],['primeiro_nome','Primeiro nome'],['profissional','Profissional'],['data_antiga','Data antiga'],['turno_antigo','Turno antigo'],['motivo','Motivo'],['nova_data','Nova data'],['tipo','Tipo de consulta'],['novo_turno','Novo turno'],['horario','Horário'],['ele_ela','ele/ela']];
 function valoresMsg(a){
   const semAno = x => fmtLongo(x).replace(/\/\d{4}$/,'');
   const mot=(a.motivoRem||'').replace(/^Feriado: /,'feriado — ');
-  return { acs:(S.cfg.acsNome||''), nome:a.nome, primeiro_nome:String(a.nome||'').split(' ')[0], profissional:PROFS[a.prof].nome,
+  return { tipo:(a.cat||''), acs:(S.cfg.acsNome||''), nome:a.nome, primeiro_nome:String(a.nome||'').split(' ')[0], profissional:PROFS[a.prof].nome,
     data_antiga:a.remarcadoDe?semAno(a.remarcadoDe):'', turno_antigo:a.remarcadoDeT?TURNOS[a.remarcadoDeT].toLowerCase():'',
     motivo:mot?motTxt(mot):'', nova_data:semAno(a.data), novo_turno:TURNOS[a.turno].toLowerCase(),
     horario: (a.horario||'').trim() || ('turno da '+TURNOS[a.turno].toLowerCase()), ele_ela: PROFS[a.prof].pron };
@@ -599,9 +622,29 @@ function rAvisar(){
   if(feitos.length) h+=`<div class="card"><button class="btn sm" data-act="ver-avisados">${verAvisados?'▾':'▸'} Já avisados (${feitos.length}) — marcou errado? Desfaça aqui</button>${verAvisados?`<div class="list" style="margin-top:8px">${feitos.map(a=>`<div class="item"><div class="t"><b>${esc(a.nome)}</b><small>${PROFS[a.prof].nome} · ${fmtCurto(a.remarcadoDe)} → ${fmtCurto(a.data)} ${TURNOS[a.turno].toLowerCase()}</small></div><button class="btn sm" data-act="desfazer-avisado" data-id="${a.id}">Desfazer</button></div>`).join('')}</div>`:''}</div>`;
   view.innerHTML=h;
 }
+const DIAS_PL=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+function diasDoTipo(prof,cat){ const out=[]; for(const w of [1,2,3,4,5]){ const c=String(((cronCfg()[prof]||{})[w]||{}).c||'').split('/').map(x=>x.trim()); if(c.includes(cat)) out.push(DIAS_PL[w]); } return out; }
+function problemasConferencia(){
+  const hoje=todayIso(), out=[];
+  const todos=[...S.ag.map(a=>({...a,pid:meuPid()})), ...anotadosPorMim()];
+  for(const a of todos){ if(a.data<hoje) continue;
+    const m=motivoAg(a), semTipo=precisaConferir(a);
+    if(m||semTipo) out.push({...a,problema:m||'sem tipo definido neste dia ('+((diaCron(a.prof,a.data)||{}).r||'')+')'}); }
+  return out.sort((x,y)=>x.data.localeCompare(y.data));
+}
+function textoAvisoAcs(pid,lista){
+  const nome=pid===meuPid()?'':nomeAcs(pid);
+  const linhas=lista.map(a=>{ const dias=a.cat?diasDoTipo(a.prof,a.cat):[]; return `• *${a.nome}* — ${PROFS[a.prof].nome}, ${fmtCurto(a.data)} ${TURNOS[a.turno].toLowerCase()}: ${a.problema}${dias.length?`. ${a.cat} com ${PROFS[a.prof].nome} é na ${dias.join(' ou ')}`:''}.`; });
+  return `Oi${nome?', '+nome:''}! Conferindo a agenda, encontrei ${lista.length>1?'estes agendamentos que precisam':'este agendamento que precisa'} ser remarcado${lista.length>1?'s':''}:\n${linhas.join('\n')}\nPode ver com o paciente uma nova data?`;
+}
 function rRemarcar(){
   const L=aRemarcar(), hoje=todayIso();
-  let h=`<div class="card"><h3>⚠️ Pacientes a remarcar</h3><div class="mini">Aparecem aqui os agendados em dia/turno que ficou bloqueado depois (férias, reunião, capacitação, feriado…).</div></div>`;
+  let hc='';
+  if(isAdmin()){ const P=problemasConferencia(); const g={}; P.forEach(a=>{ (g[a.pid]=g[a.pid]||[]).push(a); });
+    const ks=Object.keys(g).filter(k=>k!==meuPid());
+    if(ks.length) hc=`<div class="card" style="border-color:var(--warn)"><h3>🔎 Conferência — agendamentos que você lançou para outros</h3><div class="mini">Erros de tipo, dias sem atendimento ou bloqueados. Copie o aviso e mande para o ACS no WhatsApp.</div>${ks.map(k=>`<div style="margin-top:10px"><div class="row between"><b>${esc(nomeAcs(k))}</b><button class="btn sm p" data-act="copiar-conf" data-pid="${k}">📋 Copiar aviso</button></div>${g[k].map(a=>`<div class="item" style="margin-top:4px"><div class="t"><b>${esc(a.nome)}</b><small>${PROFS[a.prof].nome} · ${fmtCurto(a.data)} ${TURNOS[a.turno].toLowerCase()}${a.cat?' · '+esc(a.cat):''}</small><small style="display:block;color:var(--bad)">${esc(a.problema)}</small></div></div>`).join('')}</div>`).join('')}</div>`;
+  }
+  let h=hc+`<div class="card"><h3>⚠️ Pacientes a remarcar</h3><div class="mini">Aparecem aqui os agendados em dia/turno que ficou bloqueado depois (férias, reunião, capacitação, feriado…) e os marcados com um tipo de consulta que não é atendido naquele dia.</div></div>`;
   if(plano){
     const ok=plano.filter(p=>p.para), sem=plano.filter(p=>!p.para);
     h+=`<div class="card" style="border-color:var(--p)"><h3>🔁 Prévia — confira antes de confirmar</h3><div class="mini" style="margin-bottom:8px">Cada paciente vai para a vaga livre mais próxima, na ordem em que estava marcado.</div>
@@ -612,7 +655,7 @@ function rRemarcar(){
     h+=`<div class="card"><button class="btn p" style="width:100%" data-act="plano-todos">🔁 Remarcar todos nas vagas mais próximas</button><div class="mini" style="margin-top:6px">Você vê a prévia antes de confirmar. Para escolher um por um, use “Remarcar” em cada paciente.</div></div>`;
   }
   if(!L.length) h+=`<div class="card"><div class="empty">Tudo certo — nenhum paciente em dia bloqueado. 👍</div></div>`;
-  else if(!plano) h+=`<div class="card"><div class="list">${L.map(a=>{const b=bloqueio(a.prof,a.data,a.turno);return `<div>${itemAg(a,true)}<div class="mini" style="margin:3px 4px 4px">🔒 ${esc(b.motivo)}</div></div>`;}).join('')}</div></div>`;
+  else if(!plano) h+=`<div class="card"><div class="list">${L.map(a=>{const mf=motivoAg(a);return `<div>${itemAg(a,true)}<div class="mini" style="margin:3px 4px 4px">🔒 ${esc(mf)}</div></div>`;}).join('')}</div></div>`;
   view.innerHTML=h;
 }
 
@@ -889,7 +932,13 @@ function rAjustes(){
   const y=new Date().getFullYear();
   const off=S.cfg.feriadosOff ?? FERIADO_OFF_PADRAO;
   const fer=[...feriadosDoAno(y),...feriadosDoAno(y+1)].filter(h=>h.data>=todayIso()).filter((h,i,arr)=>arr.findIndex(x=>x.key===h.key)===i);
-  view.innerHTML=`<div class="card"><h3>Vagas por turno — ${PROFS[P].nome}</h3><div class="mini" style="margin-bottom:8px">Sua base de vagas. Use 0 quando não há atendimento. Você ainda pode agendar extra (urgência) acima disso.</div>
+  const cc=cronCfg()[P]||{}, ad=isAdmin();
+  view.innerHTML=`<div class="card"><h3>🗓️ Cronograma a partir de 01/02/2027 — ${PROFS[P].nome}</h3><div class="mini" style="margin-bottom:8px">“Tipos” são as consultas que podem ser marcadas no dia (separe com /). Deixe vazio e vagas 0 para dias sem atendimento (DAC etc.).</div>
+  ${[1,2,3,4,5].map(w=>{ const x=cc[w]||{}; return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="font-weight:700;margin-bottom:4px">${DIAS_L[w]}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><input class="in" style="flex:1.2;min-width:130px" data-cron="${P}|${w}|r" value="${esc(x.r||'')}" ${ad?'':'disabled'} title="Nome do dia"><input class="in" style="flex:1.2;min-width:130px" data-cron="${P}|${w}|c" value="${esc(x.c||'')}" ${ad?'':'disabled'} title="Tipos agendáveis"><input type="number" min="0" max="20" class="in" style="width:62px;text-align:center" data-cron="${P}|${w}|M" value="${+x.M||0}" ${ad?'':'disabled'} title="Vagas manhã"><input type="number" min="0" max="20" class="in" style="width:62px;text-align:center" data-cron="${P}|${w}|T" value="${+x.T||0}" ${ad?'':'disabled'} title="Vagas tarde"></div>
+    <div class="mini" style="margin-top:2px">nome do dia · tipos agendáveis · vagas manhã · vagas tarde</div></div>`; }).join('')}
+  ${ad?`<div style="margin-top:8px"><button class="btn p" data-act="salvar-cron">Salvar cronograma</button> <button class="btn" data-act="reset-cron">Restaurar padrão</button></div>`:'<div class="mini" style="margin-top:8px">🔐 Só o Gabriel altera o cronograma.</div>'}</div>
+  <div class="card"><h3>Vagas por turno até 31/01/2027 — ${PROFS[P].nome}</h3><div class="mini" style="margin-bottom:8px">Sua base de vagas. Use 0 quando não há atendimento. Você ainda pode agendar extra (urgência) acima disso.</div>
   <div class="vgrid"><div></div><div class="mini" style="text-align:center">Manhã</div><div class="mini" style="text-align:center">Tarde</div>
   ${[1,2,3,4,5].map(w=>`<div style="font-weight:600">${DIAS_L[w]}</div>${['M','T'].map(t=>`<input type="number" min="0" max="20" class="in" data-w="${w}" data-t="${t}" value="${(v[w]||{})[t]||0}" ${isAdmin()?'':'disabled'}>`).join('')}`).join('')}</div>
   ${isAdmin()?`<div style="margin-top:10px"><button class="btn p" data-act="salvar-vagas">Salvar vagas</button> <button class="btn" data-act="reset-vagas">Restaurar padrão</button></div>`:'<div class="mini" style="margin-top:8px">🔐 Só o Gabriel altera as vagas.</div>'}
@@ -919,7 +968,8 @@ function rAjustes(){
 
 /* ===================== Folha do dia ===================== */
 const sheet=$('#sheet'), scrim=$('#scrim');
-function fecharSheet(){ anotarPara='';  if(S.lemNome){ S.lemNome=null; }  sheet.classList.remove('on'); scrim.classList.remove('on'); S.sheetDia=null; }
+let catSel=null, avisoPN=null, tipoErroAberto=null;
+function fecharSheet(){ anotarPara=''; catSel=null; avisoPN=null; tipoErroAberto=null;  if(S.lemNome){ S.lemNome=null; }  sheet.classList.remove('on'); scrim.classList.remove('on'); S.sheetDia=null; }
 scrim.onclick=fecharSheet;
 const rascunho={};
 function abrirDia(s,refresh){
@@ -928,7 +978,7 @@ function abrirDia(s,refresh){
   sheet.querySelectorAll('[data-draft]').forEach(i=>rascunho[i.dataset.draft]=i.value);
   if(S.lemNome && !refresh){ ['M','T'].forEach(t=>{ if(!rascunho[s+t+'n']) rascunho[s+t+'n']=S.lemNome; if(S.lemObs && !rascunho[s+t+'o']) rascunho[s+t+'o']=S.lemObs; }); }
   S.sheetDia=s; const P=S.prof; const mov=S.mover?S.ag.find(x=>x.id===S.mover):null;
-  let h=`<div class="grab"></div><div class="row between"><div><h2>${fmtLongo(s)}</h2><div class="mini">${PROFS[P].nome}</div></div><button class="icon" data-act="fechar">✕</button></div>`;
+  let h=`<div class="grab"></div><div class="row between"><div><h2>${fmtLongo(s)}</h2><div class="mini">${PROFS[P].nome}${(()=>{ const dc=diaCron(P,s); return dc?` · <b style="color:var(--p)">${esc(dc.r)}</b>`:''; })()}</div></div><button class="icon" data-act="fechar">✕</button></div>`;
   const lemDia=S.lem.filter(l=>l.prof===P&&l.data===s);
   if(lemDia.length && !mov) h+=`<div class="banner" style="margin-top:10px;background:var(--pbg);color:var(--ink)"><b>📝 Lembretes deste dia</b>${lemDia.map(l=>`<div class="row between" style="margin-top:6px"><span><b>${esc(l.nome)}</b>${l.turno?' · '+TURNOS[l.turno].toLowerCase():''}${l.obs?'<br><span class="mini">'+esc(l.obs)+'</span>':''}</span><button class="btn sm p" data-act="lem-agendar" data-id="${l.id}">Agendar</button></div>`).join('')}</div>`;
   if(mov) h+=`<div class="mover" style="margin-top:10px"><span>Movendo <b>${esc(mov.nome)}</b></span><button data-act="cancel-mover">Cancelar</button></div>`;
@@ -944,12 +994,19 @@ function abrirDia(s,refresh){
     if(!bl && e.lot) h+= e.lot.auto ? `<div class="lockmsg" style="color:var(--warn)">📌 Agenda da equipe cheia (${e.lot.n}/${e.lot.cap})</div><div class="mini" style="margin:2px 0 6px">Calculado automaticamente com as agendas de todos. Não entra nas sugestões de vaga.</div>`
       : `<div class="lockmsg" style="color:var(--warn)">📌 Agenda lotada${e.lot.obs?' — '+esc(e.lot.obs):''}</div><div class="mini" style="margin:2px 0 6px">Marcado à mão. Não entra nas sugestões de vaga.</div>`;
     if(bl) h+=`<div class="lockmsg">🔒 ${esc(bl.motivo)}</div>${bl.feriado?'':`<div class="mini" style="margin:2px 0 6px">Bloqueio de ${bl.inicio===bl.fim?fmtCurto(bl.inicio):fmtCurto(bl.inicio)+' a '+fmtCurto(bl.fim)}</div>`}`;
-    h+= L.length ? `<div class="list">${L.map((a,i)=>`<div class="item"><div class="t"><b>${i+1}. ${esc(a.nome)}</b>${a.remarcadoDe?`<small>remarcado de ${fmtCurto(a.remarcadoDe)}</small>`:''}${a.anotadoPor?`<small style="display:block">anotado por ${esc(a.anotadoPor)}</small>`:''}${a.obs?`<div class="nota">📝 ${esc(a.obs)}</div>`:''}</div>${ehExtra(a)?'<span class="tag x">extra</span>':''}<button class="btn sm" data-act="editar" data-id="${a.id}">✎</button><button class="btn sm" data-act="remarcar" data-id="${a.id}">Remarcar</button></div>`).join('')}</div>` : (bl?'':'<div class="empty">Nenhum paciente.</div>');
+    h+= L.length ? `<div class="list">${L.map((a,i)=>`<div class="item"><div class="t"><b>${i+1}. ${esc(a.nome)}</b>${a.remarcadoDe?`<small>remarcado de ${fmtCurto(a.remarcadoDe)}</small>`:''}${a.anotadoPor?`<small style="display:block">anotado por ${esc(a.anotadoPor)}</small>`:''}${a.obs?`<div class="nota">📝 ${esc(a.obs)}</div>`:''}<div style="margin-top:3px">${tagCat(a)}${precisaConferir(a)?' <span class="tag x">⚠️ conferir tipo</span>':''}${tipoErrado(a)?' <span class="tag">tipo errado p/ o dia</span>':''}</div></div>${ehExtra(a)?'<span class="tag x">extra</span>':''}<button class="btn sm" data-act="editar" data-id="${a.id}">✎</button><button class="btn sm" data-act="remarcar" data-id="${a.id}">Remarcar</button></div>`).join('')}</div>` : (bl?'':'<div class="empty">Nenhum paciente.</div>');
     if(mov){
       const mesmo = mov.data===s&&mov.turno===t&&mov.prof===P;
       if(!bl && !mesmo && !passado) h+=`<button class="btn p" style="width:100%;margin-top:8px" data-act="mover-aqui" data-d="${s}" data-t="${t}">${e.n>=cap?'Mover para cá como extra':'Mover '+esc(mov.nome)+' para cá'}</button>`;
     } else if(!bl && !passado){
       const k=s+t;
+      const cts=catsDia(P,s);
+      if(cts&&cts.length>1) h+=`<div class="chips" style="flex-wrap:wrap;margin-top:6px"><span class="mini" style="align-self:center">Tipo:</span>${cts.map(c=>`<button class="chip ${catSel===c?'on':''}" data-act="cat-sel" data-v="${esc(c)}" style="padding:5px 10px">${esc(c)}</button>`).join('')}</div>`;
+      else if(cts&&cts.length===1) h+=`<div class="mini" style="margin-top:6px">Tipo: <b>${esc(cts[0])}</b></div>`;
+      const outrosTipos=cts?tiposDoProf(P).filter(c=>!cts.includes(c)):[];
+      if(outrosTipos.length) h+= tipoErroAberto===k
+        ? `<div class="banner" style="margin-top:6px;background:var(--warnbg);color:var(--ink)"><b>Registrar como está marcado (erro de agendamento):</b> escreva o nome no campo abaixo e depois toque no tipo real. O paciente fica sinalizado para remarcar.<div class="chips" style="flex-wrap:wrap;margin-top:6px">${outrosTipos.map(c=>`<button class="chip" data-act="add" data-d="${s}" data-t="${t}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}<button class="chip" data-act="tipo-erro" data-v="">Cancelar</button></div></div>`
+        : `<button class="lnk" style="margin-top:4px" data-act="tipo-erro" data-v="${k}">Marcado com outro tipo? Registrar erro</button>`;
       if(isAdmin()) h+=`<div class="chips" style="flex-wrap:wrap;margin-top:6px"><span class="mini" style="align-self:center">Agenda de:</span>${[['','Eu'],...OUTROS_ACS,['outro','Outro']].map(([p,n])=>`<button class="chip ${anotarPara===p?'on':''}" data-act="anotar-para" data-v="${p}" style="padding:5px 10px">${n}</button>`).join('')}</div>`;
       const meusAqui=anotadosPorMim().filter(a=>a.prof===P&&a.data===s&&a.turno===t);
       if(meusAqui.length) h+=`<div class="mini" style="margin-top:8px">📤 Anotados por você para outros:</div>${meusAqui.map(a=>`<div class="item" style="margin-top:4px"><div class="t"><b>${esc(a.nome)}</b><small>${rotuloAgenda(a.pid)}${a.anotadoVisto?' · já viu':''}${a.obs?' · '+esc(a.obs):''}</small></div><button class="btn sm d" data-act="desf-anot" data-pid="${a.pid}" data-id="${a.id}">Desfazer</button></div>`).join('')}`;
@@ -959,6 +1016,7 @@ function abrirDia(s,refresh){
       if(pOutro) h+=`<div class="mini" style="margin-top:4px">Vai para a agenda ${doDa(pOutro[0])} <b>${pOutro[1]}</b> (${nOutro}/${cap} vagas ${deleDela(pOutro[0])})${nOutro>=cap?' — entra como <b>extra</b>':''}.</div>`;
       h+=`<div class="addrow"><input class="in" placeholder="Nome do paciente" data-draft="${k}n" value="${esc(rascunho[k+'n']||'')}"><button class="btn p" data-act="add" data-d="${s}" data-t="${t}">${e.n>=cap?'+ Extra':'+'}</button></div>
       <textarea class="in" rows="2" style="margin-top:6px;padding:8px;resize:vertical" placeholder="📝 Nota: motivo do agendamento (opcional)" data-draft="${k}o">${esc(rascunho[k+'o']||'')}</textarea>
+      ${avisoPN&&avisoPN.k===k?`<div class="banner" style="margin-top:8px;background:var(--badbg);color:var(--bad)">⚠️ <b>${esc(avisoPN.nome)}</b> não está na lista de 🤰 Gestantes. Este dia é só de <b>Pré-natal</b>. É mesmo pré-natal?<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm p" data-act="add" data-d="${s}" data-t="${t}" data-forcar="1">Sim, marcar assim mesmo</button><button class="btn sm" data-act="pn-cancelar">Não, cancelar</button></div>${tiposDoProf(P).filter(c=>!ehPreNatal(c)).length?`<div class="mini" style="margin-top:8px;color:var(--ink)">Ou registre o tipo que está marcado (fica sinalizado como erro):</div><div class="chips" style="flex-wrap:wrap;margin-top:4px">${tiposDoProf(P).filter(c=>!ehPreNatal(c)).map(c=>`<button class="chip" data-act="add" data-d="${s}" data-t="${t}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:''}<div class="mini" style="margin-top:6px;color:var(--ink)">Dica: cadastre a gestante na aba Gestantes para não ver este aviso.</div></div>`:''}
       ${e.n>=cap?'<div class="mini" style="margin-top:4px">Suas vagas estão cheias — vai entrar como <b>extra (urgência)</b>.</div>':e.lot?'<div class="mini" style="margin-top:4px">📌 Agenda da equipe lotada. Pode lançar normalmente os pacientes que já estavam nas suas vagas.</div>':''}`;
     } else if(bl && !passado){
       const kb=s+t+'b';
@@ -984,11 +1042,12 @@ function abrirRemarcar(id,modo){
   if(S.prof!==a.prof){ S.prof=a.prof; render(); }
   S.sheetDia=null; remModo = modo||'livres';
   const lot = remModo==='lotados';
-  const prox=opcoesRemarcar(a.prof,lot?30:14,{data:a.data,turno:a.turno},lot);
-  const nLot=opcoesRemarcar(a.prof,30,{data:a.data,turno:a.turno},true).length;
-  const bl=bloqueio(a.prof,a.data,a.turno);
+  const prox=opcoesRemarcar(a.prof,lot?30:14,{data:a.data,turno:a.turno},lot,a.cat||null);
+  const nLot=opcoesRemarcar(a.prof,30,{data:a.data,turno:a.turno},true,a.cat||null).length;
+  const mfx=motivoAg(a); const bl=mfx?{motivo:mfx}:null;
   sheet.innerHTML=`<div class="grab"></div><div class="row between"><div><h2>Remarcar ${esc(a.nome)}</h2><div class="mini">${PROFS[a.prof].nome} · atual: ${fmtCurto(a.data)} · ${TURNOS[a.turno]}</div></div><button class="icon" data-act="fechar">✕</button></div>
   ${bl?`<div class="banner" style="margin-top:10px">🔒 ${esc(bl.motivo)}</div>`:''}
+  ${a.cat?`<div class="mini" style="margin-top:8px">Mostrando só dias de <b>${esc(a.cat)}</b>${a.data<CRON_INICIO?' (a partir de 01/02)':''}.</div>`:''}
   <div class="seg" style="margin-top:10px"><button class="${lot?'':'on'}" data-act="rem-modo" data-id="${a.id}" data-v="livres">Dias de atendimento</button><button class="${lot?'on':''}" data-act="rem-modo" data-id="${a.id}" data-v="lotados">📌 Dias lotados${nLot?' ('+nLot+')':''}</button></div>
   ${lot?'<div class="mini" style="margin:8px 2px 0">Turnos marcados como lotados. Use quando pediram para abrir vaga — o paciente entra como <b>extra</b>.</div>':''}
   <div class="list" style="margin-top:8px">${lot ? (prox.length?prox.map(v=>`<button class="item" style="cursor:pointer;text-align:left;background:transparent" data-act="mover-para" data-id="${a.id}" data-d="${v.data}" data-t="${v.turno}"><div class="t"><b>${fmtCurto(v.data)} · ${TURNOS[v.turno]}</b><small><span style="color:var(--warn)">📌 lotada · ${v.n} agendado${v.n===1?'':'s'} por você${v.lot.obs?' · '+esc(v.lot.obs):''}</span> · entra como extra</small></div><span>→</span></button>`).join(''):'<div class="empty">Nenhum turno marcado como lotado.</div>') : prox.length?prox.map((v,i)=>`<button class="item" style="background:${i===0?'var(--pbg)':'transparent'};cursor:pointer;text-align:left" data-act="mover-para" data-id="${a.id}" data-d="${v.data}" data-t="${v.turno}"><div class="t"><b>${fmtCurto(v.data)} · ${TURNOS[v.turno]}</b><small>${v.livres>0?(v.livres===1?'1 vaga sua livre':`${v.livres} vagas suas livres`):`<span style="color:var(--warn)">suas vagas cheias (${v.n}/${v.cap}) · entra como extra</span>`}${i===0?' · mais próxima':''}</small></div><span>→</span></button>`).join(''):'<div class="empty">Sem vagas livres nos próximos meses.</div>'}</div>
@@ -1036,6 +1095,7 @@ function abrirEditar(id){
   sheet.innerHTML=`<div class="grab"></div><div class="row between"><h2>Editar agendamento</h2><button class="icon" data-act="fechar">✕</button></div>
   <div class="mini">${PROFS[a.prof].nome} · ${fmtCurto(a.data)} · ${TURNOS[a.turno]}</div>
   <label class="f">Nome</label><input class="in" id="edNome" value="${esc(a.nome)}">
+  ${tiposDoProf(a.prof).length?`<label class="f">Tipo de consulta</label><select class="in" id="edCat"><option value="">— sem tipo —</option>${tiposDoProf(a.prof).map(c=>`<option ${a.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>${precisaConferir(a)||tipoErrado(a)?`<div class="mini" style="color:var(--warn);margin-top:4px">⚠️ Este dia é de ${esc((diaCron(a.prof,a.data)||{}).r||'')}. Se o tipo for outro, corrija aqui: o paciente vai para “A remarcar” e só aparecem dias do tipo certo.</div>`:''}`:''}
   <label class="f">📝 Nota (motivo do agendamento)</label><textarea class="in" id="edObs" rows="4" style="resize:vertical">${esc(a.obs||'')}</textarea>
   <div class="row" style="margin-top:12px;gap:8px"><button class="btn p" data-act="salvar-edit" data-id="${a.id}">Salvar</button><button class="btn" data-act="dia" data-d="${a.data}">Voltar</button></div>
   <div class="turno" style="margin-top:16px"><b>📲 Veio de outra data?</b><div class="mini" style="margin:2px 0 6px">Se você já mudou a data dele por fora (direto na agenda), informe a data antiga para ele ir para a aba Avisar.</div>
@@ -1090,10 +1150,15 @@ document.addEventListener('click',async ev=>{
       const nome=nomeProprio(nIn.value); if(!nome){ nIn.focus(); return; }
       if(bloqueio(S.prof,d.d,d.t)){ toast('Turno bloqueado.'); return; }
       const e=estado(S.prof,d.d,d.t);
+      const ctsA=catsDia(S.prof,d.d); let cat=null;
+      if(el.dataset.cat){ cat=el.dataset.cat; }
+      else if(ctsA&&ctsA.length>1){ if(!catSel||!ctsA.includes(catSel)){ toast('Escolha o tipo da consulta.'); return; } cat=catSel; } else if(ctsA&&ctsA.length===1) cat=ctsA[0];
+      if(cat && !el.dataset.cat && ehPreNatal(cat) && !naListaGest(nome) && el.dataset.forcar!=='1'){ avisoPN={k,nome}; rascunho[k+'n']=nIn.value; rascunho[k+'o']=oIn.value; abrirDia(S.sheetDia,true); return; }
+      avisoPN=null; if(el.dataset.cat) tipoErroAberto=null;
       const obs=(oIn.value||'').trim();
       delete rascunho[k+'n']; delete rascunho[k+'o']; nIn.value=''; oIn.value='';
       if(anotarPara==='outro' && isAdmin()){
-        const id=uid(), doc={prof:S.prof,data:d.d,turno:d.t,nome,obs,criadoEm:Date.now(),anotadoPor:S.cfg.acsNome||'Gabriel'};
+        const id=uid(), doc={prof:S.prof,data:d.d,turno:d.t,nome,obs,cat,criadoEm:Date.now(),anotadoPor:S.cfg.acsNome||'Gabriel'};
         try{
           await DB.collection('outros').doc(id).set(doc);
           S.anotMeus.outro=[...(S.anotMeus.outro||[]).filter(x=>x.id!==id),{id,pid:'outro',...doc}]; syncOutro();
@@ -1106,14 +1171,14 @@ document.addEventListener('click',async ev=>{
         const ck=S.prof+'|'+d.d+'|'+d.t, oc=(S.ocup||[]).find(o=>o.id===pid), nAtual=(oc&&oc.counts&&oc.counts[ck])||0;
         const id=uid();
         try{
-          await DB.outro(pid,'agendamentos').doc(id).set({prof:S.prof,data:d.d,turno:d.t,nome,obs,extra:nAtual>=vagas(S.prof,d.d,d.t),criadoEm:Date.now(),anotadoPor:S.cfg.acsNome||'Gabriel',anotadoPorAdmin:true,anotadoVisto:false});
+          await DB.outro(pid,'agendamentos').doc(id).set({prof:S.prof,data:d.d,turno:d.t,nome,obs,cat,extra:nAtual>=vagas(S.prof,d.d,d.t),criadoEm:Date.now(),anotadoPor:S.cfg.acsNome||'Gabriel',anotadoPorAdmin:true,anotadoVisto:false});
           await DB.collection('ocupacao').doc(pid).merge({counts:{[ck]:nAtual+1}});
           if(oc){ oc.counts={...(oc.counts||{}),[ck]:nAtual+1}; } else { S.ocup=[...(S.ocup||[]),{id:pid,nome:pn,counts:{[ck]:1}}]; }
           render(); toast(`✓ ${esc(nome)} anotado(a) na agenda ${doDa(pid)} <b>${pn}</b> — ${fmtCurto(d.d)} ${TURNOS[d.t].toLowerCase()} ${botaoDesfazer(()=>desfazerAnotado(pid,id))}`,9000);
         }catch(err){ erroDb(err); }
         break;
       }
-      await Store.addAg({prof:S.prof,data:d.d,turno:d.t,nome,obs,extra:e.n>=e.cap});
+      await Store.addAg({prof:S.prof,data:d.d,turno:d.t,nome,obs,cat,extra:e.n>=e.cap});
       const lem = S.lemAg ? S.lem.find(l=>l.id===S.lemAg) : S.lem.find(l=>l.prof===S.prof&&nomeProprio(l.nome)===nome);
       S.lemAg=null;
       if(lem && nomeProprio(lem.nome)===nome){ const c={...lem}; await Store.delLem(lem.id); toast(`✓ ${esc(nome)} agendado(a) — ${fmtCurto(d.d)} ${TURNOS[d.t].toLowerCase()}<br>📝 Lembrete concluído. ${botaoDesfazer(()=>Store.restoreLem(c))}`,8000); }
@@ -1151,6 +1216,16 @@ document.addEventListener('click',async ev=>{
     case 'gn-ok': { const dt=$('#gnData').value||todayIso(); await Store.updGest(d.id,{nasceu:true,nasceuEm:dt}); fecharSheet(); toast(`👶 Nascimento registrado. ${botaoDesfazer(()=>Store.updGest(d.id,{nasceu:false,nasceuEm:null}))}`,8000); break; }
     case 'g-desnasc': await Store.updGest(d.id,{nasceu:false,nasceuEm:null}); break;
     case 'g-vernasc': verNascidas=!verNascidas; rGestantes(); break;
+    case 'copiar-conf': { const P=problemasConferencia().filter(a=>a.pid===d.pid); if(!P.length) return; try{ await navigator.clipboard.writeText(textoAvisoAcs(d.pid,P)); toast('Aviso copiado — cole no WhatsApp do(a) '+esc(nomeAcs(d.pid))+'.'); }catch(e){ toast('Não consegui copiar neste aparelho.'); } break; }
+    case 'tipo-erro': tipoErroAberto=d.v||null; abrirDia(S.sheetDia,true); break;
+    case 'pn-cancelar': avisoPN=null; abrirDia(S.sheetDia,true); break;
+    case 'cat-filtro': S.catFiltro=S.catFiltro||{}; S.catFiltro[S.prof]=d.v||null; render(); break;
+    case 'cat-sel': catSel=d.v; abrirDia(S.sheetDia,true); break;
+    case 'salvar-cron': {
+      const c=JSON.parse(JSON.stringify(cronCfg()));
+      document.querySelectorAll('[data-cron]').forEach(i=>{ const [p,w,f]=i.dataset.cron.split('|'); c[p]=c[p]||{}; c[p][w]=c[p][w]||{}; c[p][w][f]=(f==='M'||f==='T')?Math.max(0,parseInt(i.value)||0):i.value.trim(); });
+      S.cfg.cron=c; await Store.saveCfg(); toast('✓ Cronograma salvo.'); break; }
+    case 'reset-cron': S.cfg.cron=null; await Store.saveCfg(); toast('Cronograma padrão restaurado.'); break;
     case 'mu-sub': muralSub=d.v; rMural(); break;
     case 'as-salvar': { const t=$('#asTexto').value.trim(); if(!t){ $('#asTexto').focus(); return; } await Store.addAssunto({texto:t}); toast('⭐ Anotação adicionada.'); break; }
     case 'as-editar': abrirEditarAssunto(d.id); break;
@@ -1215,7 +1290,7 @@ document.addEventListener('click',async ev=>{
       break; }
     case 'rem-modo': abrirRemarcar(d.id,d.v); break;
     case 'editar': abrirEditar(d.id); break;
-    case 'salvar-edit': { const nome=nomeProprio($('#edNome').value); if(!nome) return; const a=S.ag.find(x=>x.id===d.id); await Store.updAg(d.id,{nome,obs:$('#edObs').value.trim()}); abrirDia(a.data); break; }
+    case 'salvar-edit': { const nome=nomeProprio($('#edNome').value); if(!nome) return; const a=S.ag.find(x=>x.id===d.id); const ec=$('#edCat'); const pa={nome,obs:$('#edObs').value.trim()}; if(ec) pa.cat=ec.value||null; await Store.updAg(d.id,pa); abrirDia(a.data); break; }
     case 'mover-para': await moverPara(d.id,d.d,d.t); break;
     case 'escolher-cal': S.mover=d.id; fecharSheet(); S.tab='agenda'; render(); window.scrollTo({top:0,behavior:'smooth'}); toast('Toque no dia desejado no calendário.'); break;
     case 'mover-aqui': await moverPara(S.mover,d.d,d.t); break;
@@ -1331,7 +1406,7 @@ async function moverPara(id,s,t){
   if(bloqueio(a.prof,s,t)){ toast('Esse turno está bloqueado.'); return; }
   const e=estado(a.prof,s,t);
   const de=a.data, deT=a.turno;
-  const motivoRem=(bloqueio(a.prof,de,deT)||{}).motivo||'';
+  const motivoRem=motivoAg(a);
   const antes=snapMov(a);
   await Store.updAg(id,{data:s,turno:t,extra:e.n>=e.cap,remarcadoDe:de,remarcadoDeT:deT,motivoRem,avisado:false});
   S.mover=null; fecharSheet(); render();
