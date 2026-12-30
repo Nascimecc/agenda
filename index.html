@@ -282,28 +282,40 @@ try{ const p=localStorage.getItem('agenda-prof'); if(p&&PROFS[p]) S.prof=p; }cat
 /* ===================== Regras ===================== */
 const extraDia=(prof,s,t)=>S.ext.find(x=>x.prof===prof&&x.data===s&&x.turno===t)||null;
 const CRON_INICIO='2027-02-01';
+const T3=(r,c)=>({r,c,v:3}), FECHA=r=>({r,c:'',v:0});
 const DEFAULT_CRON={
-  ednaldo:{1:{r:'Atendimento clínico',c:'Atendimento clínico',M:3,T:3},2:{r:'Hiperdia / Puericultura',c:'Hiperdia / Puericultura',M:3,T:3},3:{r:'VD / Demanda / Pré-natal',c:'Pré-natal',M:3,T:3},4:{r:'Receita / SISREG',c:'',M:0,T:0},5:{r:'DAC',c:'',M:0,T:0}},
-  elaine:{1:{r:'DAC',c:'',M:0,T:0},2:{r:'Preventivo',c:'Preventivo',M:3,T:3},3:{r:'VD / Administrativo',c:'',M:0,T:0},4:{r:'Puericultura / Hiperdia',c:'Puericultura / Hiperdia',M:3,T:3},5:{r:'Pré-natal',c:'Pré-natal',M:3,T:3}}
+  ednaldo:{1:{M:T3('Atendimento clínico','Atendimento clínico'),T:T3('Atendimento clínico','Atendimento clínico')},
+           2:{M:T3('Hiperdia','Hiperdia'),T:T3('Puericultura','Puericultura')},
+           3:{M:{r:'Visita domiciliar + Demanda',c:'Visita domiciliar',v:4,max:4},T:T3('Pré-natal','Pré-natal')},
+           4:{M:FECHA('Receita / SISREG'),T:FECHA('Receita / SISREG')},
+           5:{M:FECHA('DAC'),T:FECHA('DAC')}},
+  elaine:{1:{M:FECHA('DAC'),T:FECHA('DAC')},
+          2:{M:T3('Preventivo / Saúde da Mulher','Preventivo / Saúde da Mulher'),T:T3('Preventivo / Saúde da Mulher','Preventivo / Saúde da Mulher')},
+          3:{M:{r:'Visita domiciliar',c:'Visita domiciliar',v:4,max:4},T:FECHA('Administrativo')},
+          4:{M:T3('Puericultura','Puericultura'),T:T3('Hiperdia','Hiperdia')},
+          5:{M:T3('Pré-natal','Pré-natal'),T:T3('Pré-natal','Pré-natal')}}
 };
-const cronCfg=()=>S.cfg.cron||DEFAULT_CRON;
-function diaCron(prof,s){ if(!s||s<CRON_INICIO) return null; const wd=parse(s).getDay(); if(wd===0||wd===6) return null; const d=(cronCfg()[prof]||{})[wd]; if(!d) return null;
-  return {r:d.r||'',cats:String(d.c||'').split('/').map(x=>x.trim()).filter(Boolean),M:+d.M||0,T:+d.T||0}; }
-const catsDia=(prof,s)=>{ const d=diaCron(prof,s); return d?d.cats:null; };
-const aceitaCat=(prof,s,cat)=>{ if(!cat) return true; const c=catsDia(prof,s); return !c||c.includes(cat); };
-function tiposDoProf(prof){ const set=[]; for(const w of [1,2,3,4,5]){ String(((cronCfg()[prof]||{})[w]||{}).c||'').split('/').map(x=>x.trim()).filter(Boolean).forEach(c=>{ if(!set.includes(c)) set.push(c); }); } return set; }
-const precisaConferir=a=>{ const c=catsDia(a.prof,a.data); return !!(c&&c.length&&!a.cat); };
+const cronCfg=()=>{ const c=S.cfg.cron; return (c&&c.ednaldo&&c.ednaldo[1]&&typeof c.ednaldo[1].M==='object')?c:DEFAULT_CRON; };
+const splitCats=c=>String(c||'').split('/').map(x=>x.trim()).filter(Boolean);
+function cronTurno(prof,s,t){ if(!s||s<CRON_INICIO) return null; const wd=parse(s).getDay(); if(wd===0||wd===6) return null; const d=((cronCfg()[prof]||{})[wd]||{})[t]; if(!d) return null;
+  return {r:d.r||'',cats:splitCats(d.c),v:+d.v||0,max:+d.max||0}; }
+function diaCron(prof,s){ const M=cronTurno(prof,s,'M'), T=cronTurno(prof,s,'T'); if(!M&&!T) return null;
+  const r = (M&&T&&M.r===T.r) ? M.r : `M: ${M?M.r:'—'} · T: ${T?T.r:'—'}`; return {r,M,T,aberto:!!((M&&M.v)||(T&&T.v))}; }
+const catsDia=(prof,s,t)=>{ const d=cronTurno(prof,s,t); return d?d.cats:null; };
+const aceitaCat=(prof,s,t,cat)=>{ if(!cat) return true; const c=catsDia(prof,s,t); return !c||c.includes(cat); };
+function tiposDoProf(prof){ const set=[]; for(const w of [1,2,3,4,5]) for(const t of ['M','T']){ splitCats((((cronCfg()[prof]||{})[w]||{})[t]||{}).c).forEach(c=>{ if(!set.includes(c)) set.push(c); }); } return set; }
+const precisaConferir=a=>{ const c=catsDia(a.prof,a.data,a.turno); return !!(c&&c.length&&!a.cat); };
 const tagCat=a=>a.cat?`<span class="tag" style="background:var(--pbg);color:var(--p)">${esc(a.cat)}</span>`:'';
-function motivoFechado(prof,s,t){ const b=bloqueio(prof,s,t); if(b) return b.motivo; const d=diaCron(prof,s); if(d&&!(d[t]>0)&&!extraDia(prof,s,t)) return 'Novo cronograma: '+(d.r||'sem atendimento'); return ''; }
-function tipoErrado(a){ const c=catsDia(a.prof,a.data); return !!(a.cat && c && c.length && !c.includes(a.cat)); }
+function motivoFechado(prof,s,t){ const b=bloqueio(prof,s,t); if(b) return b.motivo; const d=cronTurno(prof,s,t); if(d&&!(d.v>0)&&!extraDia(prof,s,t)) return 'Novo cronograma: '+(d.r||'sem atendimento'); return ''; }
+function tipoErrado(a){ const c=catsDia(a.prof,a.data,a.turno); return !!(a.cat && c && c.length && !c.includes(a.cat)); }
 function motivoAg(a){ return motivoFechado(a.prof,a.data,a.turno); }
-function textoExcecao(a){ const d=diaCron(a.prof,a.data); return `${a.cat} num dia de ${d?d.r:'outro tipo'}`; }
+function textoExcecao(a){ const d=cronTurno(a.prof,a.data,a.turno); return `${a.cat} num turno de ${d?d.r:'outro tipo'}`; }
 const normN=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 function naListaGest(nome){ const n=normN(nome); if(!n) return false; return (S.gest||[]).some(g=>!g.nasceu && (normN(g.nome)===n || normN(g.nome).includes(n) || n.includes(normN(g.nome)))); }
 const ehPreNatal=c=>normN(c).replace(/[^a-z]/g,'')==='prenatal';
 function vagas(prof,s,t){
   const ex=extraDia(prof,s,t); if(ex) return +ex.vagas||0;
-  const dc=diaCron(prof,s); if(dc) return +dc[t]||0;
+  const dc=cronTurno(prof,s,t); if(dc) return dc.v;
   const wd=parse(s).getDay(); if(wd===0||wd===6) return 0;
   const v=(S.cfg.vagas?.[prof]?.[wd]) || DEFAULT_VAGAS[prof][wd] || {M:0,T:0};
   return +v[t]||0;
@@ -322,7 +334,7 @@ function equipeDetalhe(prof,s,t){
   for(const o of (S.ocup||[])){ if(o.id===meuPid()) continue; const n=(o.counts||{})[k]||0; if(n) out.push({nome:o.nome||o.id,n,outro:o.id==='outro'}); }
   return out.sort((a,b)=>b.n-a.n||a.nome.localeCompare(b.nome)).map(x=>({...x,extra:x.outro?0:Math.max(0,x.n-cap)}));
 }
-const equipeCap=(prof,s,t)=>vagas(prof,s,t)*(+S.cfg.nAcs||4);
+const equipeCap=(prof,s,t)=>{ const ct=extraDia(prof,s,t)?null:cronTurno(prof,s,t); if(ct&&ct.max>0) return ct.max; return vagas(prof,s,t)*(+S.cfg.nAcs||4); };
 function estado(prof,s,t){
   const cap=vagas(prof,s,t); if(!cap){ const n0=doTurno(prof,s,t).length; return n0?{tipo:'over',cap:0,n:n0}:{tipo:'none',cap:0,n:0}; }
   const n=doTurno(prof,s,t).length, bl=bloqueio(prof,s,t);
@@ -338,7 +350,7 @@ function proximasVagas(prof,qtd=8,excluir=null,occ={},cat=null){
     const s=iso(d);
     for(const t of ['M','T']){
       if(excluir && excluir.data===s && excluir.turno===t) continue;
-      if(!aceitaCat(prof,s,cat)) continue;
+      if(!aceitaCat(prof,s,t,cat)) continue;
       const e=estado(prof,s,t);
       const livres=e.cap-e.n-(occ[prof+'|'+s+'|'+t]||0);
       if(e.tipo==='free' && livres>0) out.push({data:s,turno:t,livres});
@@ -353,7 +365,7 @@ function opcoesRemarcar(prof,qtd,excluir,soLotados,cat=null){
     const s=iso(d);
     for(const t of ['M','T']){
       if(excluir && excluir.data===s && excluir.turno===t) continue;
-      if(!aceitaCat(prof,s,cat)) continue;
+      if(!aceitaCat(prof,s,t,cat)) continue;
       const e=estado(prof,s,t);
       if(e.cap>0 && e.tipo!=='lock' && (soLotados ? !!e.lot : !e.lot)) out.push({data:s,turno:t,livres:e.cap-e.n,n:e.n,cap:e.cap,lot:e.lot});
       if(out.length>=qtd) break;
@@ -551,7 +563,7 @@ function rAgenda(){
       const txt = e.tipo==='lock' ? `${t} 🔒${e.n?' '+e.n:''}` : e.lot ? `${t} 📌 ${e.n}` : `${t} ${e.n}/${e.cap}`;
       pills+=`<span class="pill s-${e.tipo}">${txt}</span>`;
     }
-    cells+=`<div class="day ${d.getMonth()!==mo?'out':''} ${s<hoje?'past':''} ${s===hoje?'today':''} ${fer?'hol':''}" data-act="dia" data-d="${s}"><span class="n">${d.getDate()}${S.lem.some(l=>l.prof===P&&l.data===s)?' 📝':''}</span>${fer?`<span class="hn">${esc(fer.nome)}</span>`:(()=>{ const dc=diaCron(P,s); return dc?`<span class="hn" style="color:${dc.M||dc.T?'var(--p)':'var(--mute)'}">${esc(dc.r)}</span>`:''; })()}${pills}</div>`;
+    cells+=`<div class="day ${d.getMonth()!==mo?'out':''} ${s<hoje?'past':''} ${s===hoje?'today':''} ${fer?'hol':''}" data-act="dia" data-d="${s}"><span class="n">${d.getDate()}${S.lem.some(l=>l.prof===P&&l.data===s)?' 📝':''}</span>${fer?`<span class="hn">${esc(fer.nome)}</span>`:(()=>{ const dc=diaCron(P,s); return dc?`<span class="hn" style="color:${dc.aberto?'var(--p)':'var(--mute)'}">${esc(dc.r)}</span>`:''; })()}${pills}</div>`;
   }
   h+=`<div class="card"><div class="calhead"><button class="icon" data-act="mes" data-n="-1">‹</button><b>${MESES[mo]} ${y}</b><button class="icon" data-act="mes" data-n="1">›</button></div>
   <div class="grid">${['Seg','Ter','Qua','Qui','Sex'].map(x=>`<div class="dow">${x}</div>`).join('')}${cells}</div>
@@ -624,7 +636,7 @@ function rAvisar(){
   view.innerHTML=h;
 }
 const DIAS_PL=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
-function diasDoTipo(prof,cat){ const out=[]; for(const w of [1,2,3,4,5]){ const c=String(((cronCfg()[prof]||{})[w]||{}).c||'').split('/').map(x=>x.trim()); if(c.includes(cat)) out.push(DIAS_PL[w]); } return out; }
+function diasDoTipo(prof,cat){ const out=[]; for(const w of [1,2,3,4,5]){ const ts=['M','T'].filter(t=>splitCats((((cronCfg()[prof]||{})[w]||{})[t]||{}).c).includes(cat)); if(ts.length===2) out.push(DIAS_PL[w]); else if(ts.length===1) out.push(DIAS_PL[w]+(ts[0]==='M'?' de manhã':' à tarde')); } return out; }
 function problemasConferencia(){
   const hoje=todayIso(), out=[];
   const todos=[...S.ag.map(a=>({...a,pid:meuPid()})), ...anotadosPorMim()];
@@ -634,7 +646,7 @@ function problemasConferencia(){
     if(m){ out.push({...a,tipoProb:'remarcar',problema:m}); continue; }
     if(ok.includes(a.id)) continue;
     if(tipoErrado(a)) out.push({...a,tipoProb:'excecao',problema:textoExcecao(a)});
-    else if(precisaConferir(a)) out.push({...a,tipoProb:'excecao',problema:'sem tipo definido ('+((diaCron(a.prof,a.data)||{}).r||'')+')'}); }
+    else if(precisaConferir(a)) out.push({...a,tipoProb:'excecao',problema:'sem tipo definido ('+((cronTurno(a.prof,a.data,a.turno)||{}).r||'')+')'}); }
   return out.sort((x,y)=>x.data.localeCompare(y.data));
 }
 function textoAvisoAcs(pid,lista){
@@ -942,10 +954,17 @@ function rAjustes(){
   const off=S.cfg.feriadosOff ?? FERIADO_OFF_PADRAO;
   const fer=[...feriadosDoAno(y),...feriadosDoAno(y+1)].filter(h=>h.data>=todayIso()).filter((h,i,arr)=>arr.findIndex(x=>x.key===h.key)===i);
   const cc=cronCfg()[P]||{}, ad=isAdmin();
-  view.innerHTML=`<div class="card"><h3>🗓️ Cronograma a partir de 01/02/2027 — ${PROFS[P].nome}</h3><div class="mini" style="margin-bottom:8px">“Tipos” são as consultas que podem ser marcadas no dia (separe com /). Deixe vazio e vagas 0 para dias sem atendimento (DAC etc.).</div>
+  view.innerHTML=`<div class="card"><h3>🗓️ Cronograma a partir de 01/02/2027 — ${PROFS[P].nome}</h3><div class="mini" style="margin-bottom:8px">Cada turno tem o seu tipo de consulta e as suas vagas.</div>
   ${[1,2,3,4,5].map(w=>{ const x=cc[w]||{}; return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="font-weight:700;margin-bottom:4px">${DIAS_L[w]}</div>
-    <div class="row" style="gap:6px;flex-wrap:wrap"><input class="in" style="flex:1.2;min-width:130px" data-cron="${P}|${w}|r" value="${esc(x.r||'')}" ${ad?'':'disabled'} title="Nome do dia"><input class="in" style="flex:1.2;min-width:130px" data-cron="${P}|${w}|c" value="${esc(x.c||'')}" ${ad?'':'disabled'} title="Tipos agendáveis"><input type="number" min="0" max="20" class="in" style="width:62px;text-align:center" data-cron="${P}|${w}|M" value="${+x.M||0}" ${ad?'':'disabled'} title="Vagas manhã"><input type="number" min="0" max="20" class="in" style="width:62px;text-align:center" data-cron="${P}|${w}|T" value="${+x.T||0}" ${ad?'':'disabled'} title="Vagas tarde"></div>
-    <div class="mini" style="margin-top:2px">nome do dia · tipos agendáveis · vagas manhã · vagas tarde</div></div>`; }).join('')}
+    ${['M','T'].map(t=>{ const y=x[t]||{}; return `<div style="margin-top:6px;padding:8px;border-radius:10px;background:var(--bg2,rgba(127,127,127,.06))"><div class="mini" style="font-weight:700;margin-bottom:4px">${TURNOS[t]}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <label class="mini">Nome do turno<input class="in" data-cron="${P}|${w}|${t}|r" value="${esc(y.r||'')}" ${ad?'':'disabled'}></label>
+        <label class="mini">Tipos agendáveis<input class="in" data-cron="${P}|${w}|${t}|c" value="${esc(y.c||'')}" ${ad?'':'disabled'}></label>
+        <label class="mini">Vagas por ACS<input type="number" min="0" max="20" class="in" style="text-align:center" data-cron="${P}|${w}|${t}|v" value="${+y.v||0}" ${ad?'':'disabled'}></label>
+        <label class="mini">Máx. da equipe<input type="number" min="0" max="40" class="in" style="text-align:center" data-cron="${P}|${w}|${t}|max" value="${y.max?+y.max:''}" ${ad?'':'disabled'}></label>
+      </div></div>`; }).join('')}
+    </div>`; }).join('')}
+  <div class="mini" style="margin-top:4px">Tipos: separe com / quando o turno aceitar mais de um. Vagas 0 = não marcar. Máx. da equipe é opcional (limite somado dos 4 ACS).</div>
   ${ad?`<div style="margin-top:8px"><button class="btn p" data-act="salvar-cron">Salvar cronograma</button> <button class="btn" data-act="reset-cron">Restaurar padrão</button></div>`:'<div class="mini" style="margin-top:8px">🔐 Só o Gabriel altera o cronograma.</div>'}</div>
   <div class="card"><h3>Vagas por turno até 31/01/2027 — ${PROFS[P].nome}</h3><div class="mini" style="margin-bottom:8px">Sua base de vagas. Use 0 quando não há atendimento. Você ainda pode agendar extra (urgência) acima disso.</div>
   <div class="vgrid"><div></div><div class="mini" style="text-align:center">Manhã</div><div class="mini" style="text-align:center">Tarde</div>
@@ -997,7 +1016,7 @@ function abrirDia(s,refresh){
     const ex=extraDia(P,s,t);
     const e=estado(P,s,t), L=doTurno(P,s,t), bl=e.bl;
     const passado = s<todayIso();
-    h+=`<div class="turno ${bl?'lock':''}"><div class="hd"><b>${TURNOS[t]}${ex?' <span class="tag x">atend. extra</span>':''}</b><span class="pill s-${e.tipo}">${e.lot?'📌 lotada · ':''}${e.n}/${cap}${e.n>cap?' (+'+(e.n-cap)+' extra)':''}</span></div>`;
+    h+=`<div class="turno ${bl?'lock':''}"><div class="hd"><b>${TURNOS[t]}${(()=>{ const ct=cronTurno(P,s,t); return ct&&ct.r?` <span class="mini" style="color:var(--p);font-weight:600">· ${esc(ct.r)}</span>`:''; })()}${ex?' <span class="tag x">atend. extra</span>':''}</b><span class="pill s-${e.tipo}">${e.lot?'📌 lotada · ':''}${e.n}/${cap}${e.n>cap?' (+'+(e.n-cap)+' extra)':''}</span></div>`;
     if(!bl && cap){ const det=equipeDetalhe(P,s,t);
       h+=`<div class="mini" style="margin:-2px 0 6px">👥 Equipe: <b>${equipeN(P,s,t)}/${equipeCap(P,s,t)}</b> vagas usadas${det.length?`<div class="equipe">${det.map(x=>`<span class="eqp ${x.eu?'eu':''} ${x.extra?'ext':''}">${esc(x.nome)} <b>${x.n}</b>${x.extra?` <small>(+${x.extra} extra)</small>`:''}</span>`).join('')}</div>`:''}</div>`; }
     if(!bl && e.lot) h+= e.lot.auto ? `<div class="lockmsg" style="color:var(--warn)">📌 Agenda da equipe cheia (${e.lot.n}/${e.lot.cap})</div><div class="mini" style="margin:2px 0 6px">Calculado automaticamente com as agendas de todos. Não entra nas sugestões de vaga.</div>`
@@ -1009,7 +1028,7 @@ function abrirDia(s,refresh){
       if(!bl && !mesmo && !passado) h+=`<button class="btn p" style="width:100%;margin-top:8px" data-act="mover-aqui" data-d="${s}" data-t="${t}">${e.n>=cap?'Mover para cá como extra':'Mover '+esc(mov.nome)+' para cá'}</button>`;
     } else if(!bl && !passado){
       const k=s+t;
-      const cts=catsDia(P,s);
+      const cts=catsDia(P,s,t);
       if(cts&&cts.length>1) h+=`<div class="chips" style="flex-wrap:wrap;margin-top:6px"><span class="mini" style="align-self:center">Tipo:</span>${cts.map(c=>`<button class="chip ${catSel===c?'on':''}" data-act="cat-sel" data-v="${esc(c)}" style="padding:5px 10px">${esc(c)}</button>`).join('')}</div>`;
       else if(cts&&cts.length===1) h+=`<div class="mini" style="margin-top:6px">Tipo: <b>${esc(cts[0])}</b></div>`;
       const outrosTipos=cts?tiposDoProf(P).filter(c=>!cts.includes(c)):[];
@@ -1104,7 +1123,7 @@ function abrirEditar(id){
   sheet.innerHTML=`<div class="grab"></div><div class="row between"><h2>Editar agendamento</h2><button class="icon" data-act="fechar">✕</button></div>
   <div class="mini">${PROFS[a.prof].nome} · ${fmtCurto(a.data)} · ${TURNOS[a.turno]}</div>
   <label class="f">Nome</label><input class="in" id="edNome" value="${esc(a.nome)}">
-  ${tiposDoProf(a.prof).length?`<label class="f">Tipo de consulta</label><select class="in" id="edCat"><option value="">— sem tipo —</option>${tiposDoProf(a.prof).map(c=>`<option ${a.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>${precisaConferir(a)||tipoErrado(a)?`<div class="mini" style="color:var(--warn);margin-top:4px">⚠️ Este dia é de ${esc((diaCron(a.prof,a.data)||{}).r||'')}. Se o tipo for outro, corrija aqui. Fica registrado como exceção (sem obrigação de remarcar) — use a Nota para o motivo, se quiser.</div>`:''}`:''}
+  ${tiposDoProf(a.prof).length?`<label class="f">Tipo de consulta</label><select class="in" id="edCat"><option value="">— sem tipo —</option>${tiposDoProf(a.prof).map(c=>`<option ${a.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>${precisaConferir(a)||tipoErrado(a)?`<div class="mini" style="color:var(--warn);margin-top:4px">⚠️ Este turno é de ${esc((cronTurno(a.prof,a.data,a.turno)||{}).r||'')}. Se o tipo for outro, corrija aqui. Fica registrado como exceção (sem obrigação de remarcar) — use a Nota para o motivo, se quiser.</div>`:''}`:''}
   <label class="f">📝 Nota (motivo do agendamento)</label><textarea class="in" id="edObs" rows="4" style="resize:vertical">${esc(a.obs||'')}</textarea>
   <div class="row" style="margin-top:12px;gap:8px"><button class="btn p" data-act="salvar-edit" data-id="${a.id}">Salvar</button><button class="btn" data-act="dia" data-d="${a.data}">Voltar</button></div>
   <div class="turno" style="margin-top:16px"><b>📲 Veio de outra data?</b><div class="mini" style="margin:2px 0 6px">Se você já mudou a data dele por fora (direto na agenda), informe a data antiga para ele ir para a aba Avisar.</div>
@@ -1159,7 +1178,7 @@ document.addEventListener('click',async ev=>{
       const nome=nomeProprio(nIn.value); if(!nome){ nIn.focus(); return; }
       if(bloqueio(S.prof,d.d,d.t)){ toast('Turno bloqueado.'); return; }
       const e=estado(S.prof,d.d,d.t);
-      const ctsA=catsDia(S.prof,d.d); let cat=null;
+      const ctsA=catsDia(S.prof,d.d,d.t); let cat=null;
       if(el.dataset.cat){ cat=el.dataset.cat; }
       else if(ctsA&&ctsA.length>1){ if(!catSel||!ctsA.includes(catSel)){ toast('Escolha o tipo da consulta.'); return; } cat=catSel; } else if(ctsA&&ctsA.length===1) cat=ctsA[0];
       if(cat && !el.dataset.cat && ehPreNatal(cat) && !naListaGest(nome) && el.dataset.forcar!=='1'){ avisoPN={k,nome}; rascunho[k+'n']=nIn.value; rascunho[k+'o']=oIn.value; abrirDia(S.sheetDia,true); return; }
@@ -1233,7 +1252,7 @@ document.addEventListener('click',async ev=>{
     case 'cat-sel': catSel=d.v; abrirDia(S.sheetDia,true); break;
     case 'salvar-cron': {
       const c=JSON.parse(JSON.stringify(cronCfg()));
-      document.querySelectorAll('[data-cron]').forEach(i=>{ const [p,w,f]=i.dataset.cron.split('|'); c[p]=c[p]||{}; c[p][w]=c[p][w]||{}; c[p][w][f]=(f==='M'||f==='T')?Math.max(0,parseInt(i.value)||0):i.value.trim(); });
+      document.querySelectorAll('[data-cron]').forEach(i=>{ const [p,w,t,f]=i.dataset.cron.split('|'); c[p]=c[p]||{}; c[p][w]=c[p][w]||{}; c[p][w][t]=c[p][w][t]||{}; c[p][w][t][f]=(f==='v'||f==='max')?Math.max(0,parseInt(i.value)||0):i.value.trim(); });
       S.cfg.cron=c; await Store.saveCfg(); toast('✓ Cronograma salvo.'); break; }
     case 'reset-cron': S.cfg.cron=null; await Store.saveCfg(); toast('Cronograma padrão restaurado.'); break;
     case 'mu-sub': muralSub=d.v; rMural(); break;
